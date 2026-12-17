@@ -1,0 +1,51 @@
+# ---- Dữ liệu sinh trắc: KHÔNG đưa lên GitHub (quy định môn học) ----
+data/
+*.bmp
+*.tif
+*.tiff
+*.wsq
+# Ảnh vân tay sinh ra khi chạy (căn chỉnh, demo); ảnh minh họa của tác giả trong
+# third_party/JIPNet/images/ là sơ đồ, được giữ lại bằng ngoại lệ bên dưới.
+*.png
+*.jpg
+*.jpeg
+!third_party/JIPNet/images/*.png
+!docs/figures/*.png
+# Biểu đồ (ROC/DET, phân bố điểm) chỉ được lưu trong results/**/figures/
+!results/**/figures/
+!results/**/figures/*.png
+
+# ---- Trọng số mô hình: tải bằng scripts/, không commit ----
+*.pth
+*.pth.tar
+*.pt
+*.ckpt
+*.onnx
+
+# ---- Kết quả chạy lớn / log ----
+results/**/raw/
+wandb/
+*.log
+runs/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# ---- Môi trường ----
+.venv/
+venv/
+env/
+.env
+.ipynb_checkpoints/
+__marimo__/
+
+# ---- IDE / hệ điều hành ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

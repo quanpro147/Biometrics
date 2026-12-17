@@ -1,0 +1,109 @@
+# Tái lập JIPNet: xác thực và căn chỉnh tư thế vân tay một phần
+
+Kho mã của **Nhóm 04**, môn Sinh trắc học (HCMUS), dùng cho Seminar 2 và đồ án cuối kỳ.
+
+## 1. Bài báo gốc
+
+Nhóm tái lập phương pháp **JIPNet**: một mạng lai CNN–Transformer đa nhiệm, cùng lúc **xác thực danh tính** (1:1) và **ước lượng tư thế tương đối** của cặp ảnh vân tay một phần (từ cảm biến kích thước nhỏ).
+
+> X. Guan, Z. Pan, J. Feng, and J. Zhou, "Joint Identity Verification and Pose Alignment for Partial Fingerprints," *IEEE Transactions on Information Forensics and Security*, vol. 20, pp. 249–263, 2025, doi: 10.1109/TIFS.2024.3516566.
+
+- Mã gốc: https://github.com/XiongjunGuan/JIPNet (giấy phép MIT)
+- Bản arXiv: https://arxiv.org/abs/2405.03959
+
+**Phạm vi tái lập dự kiến:** cốt lõi, dùng trọng số pretrained của tác giả, đánh giá trên FVC2002 DB1_A và DB3_A, so sánh với các baseline có sẵn trong mã gốc. Không tái lập được tập Hybrid DB của bài báo vì NIST SD14 đã bị NIST rút và THU Small là dữ liệu riêng. Chi tiết và lý do nằm trong báo cáo Seminar 2.
+
+## 2. Cấu trúc thư mục
+
+```
+.
+├── README.md
+├── requirements.txt
+├── configs/
+│   ├── default.yaml          # đường dẫn, seed, mô hình
+│   └── experiments/          # cấu hình từng thí nghiệm dự kiến            (Vinh)
+├── scripts/
+│   ├── check_env.py          # in thông tin môi trường                     (Quân)
+│   └── download.py           # tải checkpoint + dữ liệu test               (Khoa)
+├── src/
+│   ├── pairs.py              # cặp genuine/impostor, chia val/test theo ngón (Khoa)
+│   ├── models.py             # nạp JIPNet và baseline từ third_party/      (Hiếu)
+│   ├── run_eval.py           # chạy đánh giá → results/.../scores.csv      (Kiên)
+│   ├── metrics.py, plots.py  # EER, FMR/FNMR, TAR@FAR, ROC/DET            (Khoa, cuối kỳ)
+│   ├── utils/seed.py         # cố định random seed                         (Kiên)
+│   ├── improvements/         # cải tiến của nhóm (cuối kỳ)
+│   └── experiments/          # thí nghiệm kiểm chứng hạn chế (cuối kỳ)
+├── demo/                     # SCRIPT.md kịch bản video, demo.py           (Vinh)
+├── docs/                     # code_mapping.md (Hiếu, Kiên), plan.md (Vinh)
+├── tests/                    # kiểm thử cho phần nhóm tự viết
+├── results/                  # chỉ CSV và biểu đồ, không có ảnh vân tay
+└── third_party/JIPNet/       # mã gốc của tác giả, KHÔNG sửa (xem UPSTREAM.md)
+```
+
+**Phân biệt mã kế thừa và mã tự viết:**
+- Toàn bộ `third_party/JIPNet/` là mã của tác giả, giữ nguyên, nguồn và commit gốc ghi trong `third_party/JIPNet/UPSTREAM.md`.
+- Mọi thư mục khác là mã nhóm tự viết. Đoạn nào chép hoặc phỏng theo mã gốc thì ghi nguồn ngay trong docstring.
+- Cải tiến không sửa vào `third_party/`. Nếu cần đổi bên trong mô hình thì viết lớp con hoặc wrapper trong `src/improvements/`.
+
+## 3. Cài đặt
+
+Yêu cầu: Python 3.10; GPU NVIDIA được khuyến nghị nhưng không bắt buộc cho phần đánh giá.
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    |  Linux/macOS: source .venv/bin/activate
+pip install torch==2.1.2 --index-url https://download.pytorch.org/whl/cu121   # chọn bản CUDA phù hợp, hoặc /whl/cpu
+pip install -r requirements.txt
+python scripts/check_env.py
+```
+
+`requirements.txt` khác bản của tác giả ở vài điểm (NumPy 1.x, tên gói `scikit-image`, chỉ một gói OpenCV); lý do ghi ở đầu file.
+
+## 4. Dữ liệu và trọng số
+
+> Không commit dữ liệu sinh trắc hay trọng số mô hình. `data/` và `*.pth` đã nằm trong `.gitignore`.
+
+| Thành phần | Nguồn | Đặt vào |
+|---|---|---|
+| Trọng số JIPNet và baseline | [Google Drive của tác giả](https://drive.google.com/drive/folders/1q9yopPjOFt9c9odCT1o4nheLvwrJaCu7) | `third_party/JIPNet/ckpts/<Tên mô hình>/` |
+| Tập test FVC2002 DB1_A, DB3_A (cặp 160×160, đã cắt sẵn) | [Google Drive của tác giả](https://drive.google.com/drive/folders/17z14S86t9cs89rYL4_WkuJxek8Aaks1q) | `data/` |
+| FVC2002 / FVC2004 bản đầy đủ | Tài liệu bổ sung chương 4, *Handbook of Fingerprint Recognition* (3rd ed., Springer, 2022) | `data/` |
+| FVC2006 | Đăng ký với BiDA Lab (UAM) | `data/` |
+
+TODO (Khoa): `scripts/download.py` tải tự động hai dòng đầu, kèm hướng dẫn giải nén và cách chia tập.
+
+## 5. Lệnh chạy dự kiến
+
+Random seed: **7** (theo `configs/default.yaml`, cùng giá trị với mã gốc).
+
+```bash
+# Kiểm tra môi trường
+python scripts/check_env.py
+
+# Chạy thử mã gốc trên 4 cặp mẫu của tác giả (cần tự đặt ảnh mẫu vào third_party/JIPNet/examples/data/)
+cd third_party/JIPNet && python inference.py
+```
+
+TODO (Kiên): lệnh đánh giá `src/run_eval.py`. TODO (Vinh): lệnh demo `demo/demo.py`.
+
+## 6. Trạng thái hiện tại
+
+- [x] Khung repo, mã gốc trong `third_party/`, `requirements.txt`, `.gitignore`
+- [ ] Chạy thử `inference.py` với trọng số pretrained (chưa kiểm chứng môi trường trong `requirements.txt`)
+- [ ] Script tải dữ liệu và chia tập
+- [ ] Bảng đối chiếu mã ↔ bài báo (`docs/code_mapping.md`)
+- [ ] Khung đánh giá, demo và kế hoạch thí nghiệm
+
+TODO (Vinh): cập nhật mục này theo kế hoạch đến cuối kỳ.
+
+## 7. Phân công
+
+| Thành viên | Phụ trách trong repo |
+|---|---|
+| Quân | Khung repo, `third_party/`, môi trường (`requirements.txt`, `scripts/check_env.py`), `configs/default.yaml`, tổng hợp README |
+| Khoa | `scripts/download.py`, `src/pairs.py`, mục 4 của README |
+| Hiếu | `docs/code_mapping.md` (phần mô hình, tiền xử lý), khung `src/models.py` |
+| Kiên | `docs/code_mapping.md` (phần loss, so khớp, đánh giá), `src/utils/seed.py`, khung `src/run_eval.py`, mục 5 của README |
+| Vinh | `docs/plan.md`, `demo/SCRIPT.md` và khung `demo/demo.py`, `configs/experiments/`, mục 6 của README |
+
+Mỗi thành viên commit phần của mình bằng tài khoản GitHub cá nhân.

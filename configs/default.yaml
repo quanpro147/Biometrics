@@ -1,0 +1,24 @@
+# Cấu hình chung cho mọi script của nhóm.
+# Đường dẫn tương đối tính từ gốc repo.
+
+seed: 7                      # cùng seed với inference.py của tác giả
+device: cuda:0               # dùng "cpu" nếu máy không có GPU
+
+paths:
+  data_dir: data/            # dữ liệu tải về (bị .gitignore)
+  jipnet_dir: third_party/JIPNet/
+  ckpt_dir: third_party/JIPNet/ckpts/
+  results_dir: results/
+
+input:
+  patch_size: 160            # kích thước ảnh vân tay một phần của bài báo
+
+# Mô hình được đánh giá. Đường dẫn checkpoint theo cấu trúc của tác giả.
+models:
+  JIPNet:
+    ckpt: third_party/JIPNet/ckpts/JIPNet/best.pth
+    config: third_party/JIPNet/ckpts/JIPNet/config.yaml
+
+# Các mục dưới đây do thành viên phụ trách bổ sung (xem README, mục Phân công).
+# eval:        Kiên: định dạng scores.csv, các mức FAR báo cáo
+# protocol:    Khoa: cách chia val/test theo ngón, nguồn nhãn genuine/impostor

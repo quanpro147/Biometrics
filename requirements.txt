@@ -1,0 +1,24 @@
+# Python 3.10 (khuyến nghị). Cài PyTorch trước theo phiên bản CUDA của máy, ví dụ CUDA 12.1:
+#   pip install torch==2.1.2 --index-url https://download.pytorch.org/whl/cu121
+# rồi mới chạy: pip install -r requirements.txt
+#
+# Khác với third_party/JIPNet/requirements.txt của tác giả:
+#   - numpy 1.26.4 thay vì 2.2.5: torch 2.1.2 được build với NumPy 1.x, không chạy với NumPy 2.
+#   - scikit-image thay cho "skimage==0.0" (tên gói sai trong bản gốc).
+#   - chỉ dùng opencv-contrib-python (cài cùng opencv-python sẽ xung đột module cv2).
+torch==2.1.2
+numpy==1.26.4
+einops==0.8.1
+timm==0.9.12
+opencv-contrib-python==4.8.1.78
+PyYAML==6.0.2
+scipy==1.11.4
+scikit-image==0.22.0
+Pillow==10.4.0
+tqdm==4.66.1
+
+# Phần nhóm tự viết: tải dữ liệu, độ đo, biểu đồ, kiểm thử
+gdown==5.2.0
+scikit-learn==1.3.2
+matplotlib==3.8.4
+pytest==8.3.3
