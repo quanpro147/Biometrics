@@ -74,19 +74,19 @@ python scripts/check_env.py
 ### 4.1 Tải tự động
 
 ```bash
-python scripts/download.py --what ckpt                    # trọng số JIPNet (kèm --mo-hinh PFVNet DeepPrint DesNet AFRNet để lấy baseline)
-python scripts/download.py --what fvc2002 --db DB1A DB3A  # khoảng 805 MB, giải nén vào data/
-python scripts/download.py --what fvc2002 --mau --db DB1A # bản mẫu 4000 cặp, dùng để thử nhanh
-python scripts/download.py --what huong-dan               # hướng dẫn đăng ký thủ công FVC2006, NIST SD302
+python scripts/download.py --what ckpt                        # trọng số JIPNet (kèm --models PFVNet DeepPrint DesNet AFRNet để lấy baseline)
+python scripts/download.py --what fvc2002 --db DB1A DB3A      # khoảng 805 MB, giải nén vào data/
+python scripts/download.py --what fvc2002 --sample --db DB1A  # bản mẫu 4000 cặp, dùng để thử nhanh
+python scripts/download.py --what guide                       # hướng dẫn đăng ký thủ công FVC2006, NIST SD302
 ```
 
-Thêm `--dry-run` để chỉ in kế hoạch, `--ghi-de` để tải lại. Script chặn đường dẫn nguy hiểm khi giải nén (zip-slip) và bỏ qua đích đã có. FVC2006 và NIST SD302 cần đăng ký nên không tải tự động.
+Thêm `--dry-run` để chỉ in kế hoạch, `--overwrite` để tải lại. Script chặn đường dẫn nguy hiểm khi giải nén (zip-slip) và bỏ qua đích đã có. FVC2006 và NIST SD302 cần đăng ký nên không tải tự động.
 
 ### 4.2 Chia tập và sinh cặp
 
 ```bash
-python -m src.pairs --db DB1A DB3A     # đọc info/*.txt, ghi data/pairs/*.csv và data/pairs/giao_thuc.json
-python -m src.pairs --fvc-raw data/FVC2006/DB2_A --ti-le-xac-thuc 0.3   # dữ liệu đặt tên thô {ngón}_{lần lấy}
+python -m src.pairs --db DB1A DB3A     # đọc info/*.txt, ghi data/pairs/*.csv và data/pairs/protocol.json
+python -m src.pairs --fvc-raw data/FVC2006/DB2_A --val-ratio 0.3   # dữ liệu đặt tên thô {ngón}_{lần lấy}
 ```
 
 Giao thức (cấu hình trong khóa `protocol` của `configs/default.yaml`):
