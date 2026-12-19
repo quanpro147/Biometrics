@@ -1,7 +1,7 @@
-"""Tải các tệp công bố của JIPNet và kiểm tra trước khi sử dụng.
+"""Tải trọng số và dữ liệu đã công bố của JIPNet, kiểm tra trước khi sử dụng.
 
-PFVNet luôn đi kèm alignnet.pth vì DeepPrint, DesNet và AFRNet cũng
-dùng trọng số căn chỉnh này.
+PFVNet luôn đi kèm alignnet.pth vì DeepPrint, DesNet và AFRNet cũng dùng
+trọng số căn chỉnh này.
 """
 
 import argparse
@@ -15,13 +15,14 @@ from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 
 
-ID_FVC2002 = {
+# Mã tệp trên Google Drive của tác giả: khóa là (cơ sở dữ liệu, bản mẫu hay không).
+FVC2002_DRIVE_IDS = {
     ("DB1A", False): "1zKCRKGsWJsoxoJhN9_8Q9mgGxrNdNkUu",
     ("DB1A", True): "1R2Z0T2D_fCDZX9s3i-o2bWNSjqEZMT_g",
     ("DB3A", False): "1e6KStp_aU5BHRaJtO7cQr7_k01x8HFw_",
     ("DB3A", True): "1vShvWGaKR8tLZSWg4WoM8KveaLdz4YrE",
 }
-ID_TRONG_SO = {
+CKPT_DRIVE_IDS = {
     "AFRNet": {"best.pth": "1UYC7VaAXM-hh7TWg5hcnQglL87h0gtEc"},
     "DeepPrint": {"best.pth.tar": "1aYssEZmthGm7d_qNuIDIuKcEMHIYX5L2"},
     "DesNet": {"best.pth": "145TKIoNrCiBpnWmsZqjLtcG8za6wpvdf"},
@@ -35,8 +36,10 @@ ID_TRONG_SO = {
     },
     "RidgeNet": {"best.pth": "1QiUB4958-yTEI6Mx1Xb_HZIbJGgqeYQl"},
 }
-THU_MUC_CKPT = Path(__file__).resolve().parents[1] / "third_party/JIPNet/ckpts"
-HUONG_DAN = """FVC2006 (BiDA Lab, UAM)
+CKPT_DIR = Path(__file__).resolve().parents[1] / "third_party/JIPNet/ckpts"
+# Số cặp lý thuyết theo bài báo: bản đầy đủ và bản mẫu.
+EXPECTED_PAIRS = {False: 11200, True: 4000}
+MANUAL_GUIDE = """FVC2006 (BiDA Lab, UAM)
 https://bidalab.eps.uam.es/listdatabases?id=FVC2006
 Tải thỏa thuận giấy phép, ký và gửi bản quét qua email cho đơn vị quản lý.
 Sau khi được duyệt, nhận tên đăng nhập, mật khẩu và khung giờ tải.
@@ -53,198 +56,197 @@ Lưu ý: quy trình có thể thay đổi, kiểm tra lại trang chính thức.
 
 
 @dataclass(frozen=True)
-class MucTai:
-    """Mô tả tệp tải và đích giải nén nếu là bộ dữ liệu."""
+class DownloadItem:
+    """Một tệp cần tải; nếu là bộ dữ liệu thì có thêm thư mục giải nén."""
 
-    ma_drive: str
-    tep: Path
-    dich: Path | None = None
+    drive_id: str
+    file: Path
+    extract_to: Path | None = None
 
 
-def tao_ke_hoach(tuy_chon: argparse.Namespace) -> list[MucTai]:
-    """Lập danh sách tệp cần tải mà không truy cập đĩa hoặc mạng."""
-    if tuy_chon.what == "fvc2002":
-        ke_hoach = []
-        for ten_db in tuy_chon.db:
-            ten_chuan = f"FVC2002_{ten_db}_160"
-            if tuy_chon.mau:
-                ten_chuan += "_sample1"
-            ke_hoach.append(MucTai(
-                ID_FVC2002[ten_db, tuy_chon.mau],
-                tuy_chon.data_dir / "raw" / f"{ten_chuan}.zip",
-                tuy_chon.data_dir / ten_chuan,
+def build_plan(args: argparse.Namespace) -> list[DownloadItem]:
+    """Lập danh sách tệp cần tải, không truy cập đĩa hoặc mạng."""
+    if args.what == "fvc2002":
+        plan = []
+        for db in args.db:
+            name = f"FVC2002_{db}_160"
+            if args.sample:
+                name += "_sample1"
+            plan.append(DownloadItem(
+                FVC2002_DRIVE_IDS[db, args.sample],
+                args.data_dir / "raw" / f"{name}.zip",
+                args.data_dir / name,
             ))
-        return ke_hoach
-    if tuy_chon.what == "ckpt":
+        return plan
+    if args.what == "ckpt":
         return [
-            MucTai(ma_drive, THU_MUC_CKPT / mo_hinh / ten_tep)
-            for mo_hinh in tuy_chon.mo_hinh
-            for ten_tep, ma_drive in ID_TRONG_SO[mo_hinh].items()
-            if ten_tep != "encoder_base.pth" or tuy_chon.kem_encoder
+            DownloadItem(drive_id, CKPT_DIR / model / filename)
+            for model in args.models
+            for filename, drive_id in CKPT_DRIVE_IDS[model].items()
+            if filename != "encoder_base.pth" or args.with_encoder
         ]
     return []
 
 
-def kiem_tra_zip(zip_path: Path, so_cap: int) -> list[str]:
-    """Kiểm tra CRC và trả về cảnh báo về số lượng ảnh, tệp nhãn."""
-    with ZipFile(zip_path) as tep_zip:
-        tep_loi = tep_zip.testzip()
-        if tep_loi is not None:
-            raise ValueError(f"{zip_path}: Tệp thành viên bị lỗi CRC: {tep_loi}")
-        tep = [
-            Path(muc.filename.replace("\\", "/"))
-            for muc in tep_zip.infolist()
-            if not muc.is_dir()
+def check_zip(zip_path: Path, n_pairs: int) -> list[str]:
+    """Kiểm tra CRC và trả về cảnh báo nếu số ảnh, số tệp nhãn lệch so với bài báo."""
+    with ZipFile(zip_path) as archive:
+        bad_member = archive.testzip()
+        if bad_member is not None:
+            raise ValueError(f"{zip_path}: Tệp thành viên bị lỗi CRC: {bad_member}")
+        members = [
+            Path(info.filename.replace("\\", "/"))
+            for info in archive.infolist()
+            if not info.is_dir()
         ]
-    canh_bao = []
-    for thu_muc, duoi, ky_vong in (("img", ".png", 2 * so_cap), ("info", ".txt", so_cap)):
-        so_tep = sum(ten.parent.name == thu_muc and ten.suffix == duoi for ten in tep)
-        if so_tep != ky_vong:
-            canh_bao.append(
-                f"{zip_path}: {thu_muc}/*{duoi} có {so_tep} tệp, số lý thuyết theo bài báo là {ky_vong}."
+    warnings = []
+    for folder, suffix, expected in (("img", ".png", 2 * n_pairs), ("info", ".txt", n_pairs)):
+        count = sum(m.parent.name == folder and m.suffix == suffix for m in members)
+        if count != expected:
+            warnings.append(
+                f"{zip_path}: {folder}/*{suffix} có {count} tệp, số lý thuyết theo bài báo là {expected}."
             )
-    return canh_bao
+    return warnings
 
 
-def giai_nen_an_toan(zip_path: Path, dich: Path) -> None:
-    """Kiểm tra toàn bộ đường dẫn trước khi ghi bất kỳ thành viên nào."""
-    dich = Path(dich).resolve()
-    with ZipFile(zip_path) as tep_zip:
-        cac_dich = []
-        for muc in tep_zip.infolist():
-            ten = muc.orig_filename
-            duong_dan = PureWindowsPath(ten)
-            dich_tep = dich.joinpath(*duong_dan.parts)
+def safe_extract(zip_path: Path, dest: Path) -> None:
+    """Giải nén sau khi kiểm tra toàn bộ đường dẫn, chặn zip-slip và liên kết tượng trưng."""
+    dest = Path(dest).resolve()
+    with ZipFile(zip_path) as archive:
+        targets = []
+        for info in archive.infolist():
+            name = info.orig_filename
+            win_path = PureWindowsPath(name)
+            target = dest.joinpath(*win_path.parts)
             if (
-                not duong_dan.parts
-                or duong_dan.anchor
-                or "\x00" in ten
+                not win_path.parts
+                or win_path.anchor
+                or "\x00" in name
                 or any(
-                    phan == ".." or any(ky_tu in phan for ky_tu in ':<>|"?*')
-                    or phan.endswith((" ", "."))
-                    or PureWindowsPath(phan).is_reserved()
-                    for phan in duong_dan.parts
+                    part == ".." or any(ch in part for ch in ':<>|"?*')
+                    or part.endswith((" ", "."))
+                    or PureWindowsPath(part).is_reserved()
+                    for part in win_path.parts
                 )
-                or not dich_tep.resolve().is_relative_to(dich)
-                or stat.S_ISLNK(muc.external_attr >> 16)
+                or not target.resolve().is_relative_to(dest)
+                or stat.S_ISLNK(info.external_attr >> 16)
             ):
-                raise ValueError(f"{zip_path}: Đường dẫn giải nén không an toàn: {ten!r}")
-            cac_dich.append((muc, dich_tep))
-        dich.mkdir(parents=True, exist_ok=True)
-        for muc, dich_tep in cac_dich:
-            if muc.is_dir() or muc.filename.endswith("\\"):
-                dich_tep.mkdir(parents=True, exist_ok=True)
+                raise ValueError(f"{zip_path}: Đường dẫn giải nén không an toàn: {name!r}")
+            targets.append((info, target))
+        dest.mkdir(parents=True, exist_ok=True)
+        for info, target in targets:
+            if info.is_dir() or info.filename.endswith("\\"):
+                target.mkdir(parents=True, exist_ok=True)
             else:
-                dich_tep.parent.mkdir(parents=True, exist_ok=True)
-                with tep_zip.open(muc) as nguon, dich_tep.open("wb") as tep:
-                    shutil.copyfileobj(nguon, tep)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(info) as src, target.open("wb") as out:
+                    shutil.copyfileobj(src, out)
 
 
-def doi_ten_thu_muc(nguon: Path, dich: Path, so_lan_thu: int = 5) -> None:
+def rename_with_retry(src: Path, dst: Path, retries: int = 5) -> None:
     """Đổi tên thư mục, thử lại khi Windows tạm khóa tệp vừa giải nén.
 
     Trình quét virus thường giữ tệp trong vài giây sau khi ghi, khiến Path.rename
     báo PermissionError. Thử lại có giãn cách khắc phục sự cố nhất thời này mà
     không che giấu lỗi thật: sau lần thử cuối, ngoại lệ được ném lại.
     """
-    for lan in range(so_lan_thu):
+    for attempt in range(retries):
         try:
-            nguon.rename(dich)
+            src.rename(dst)
             return
         except PermissionError:
-            if lan == so_lan_thu - 1:
+            if attempt == retries - 1:
                 raise
-            time.sleep(2 * (lan + 1))
+            time.sleep(2 * (attempt + 1))
 
 
-def chon_thu_muc_goc(thu_muc: Path) -> Path:
-    """Xác định thư mục sẽ được chuyển sang tên chuẩn của bộ dữ liệu."""
-    cac_muc = list(thu_muc.iterdir())
-    if len(cac_muc) == 1 and cac_muc[0].is_dir() and cac_muc[0].name not in {"img", "info"}:
-        return cac_muc[0]
-    return thu_muc
+def pick_root_dir(folder: Path) -> Path:
+    """Chọn thư mục sẽ được đổi sang tên chuẩn (bỏ qua một cấp bọc ngoài nếu có)."""
+    entries = list(folder.iterdir())
+    if len(entries) == 1 and entries[0].is_dir() and entries[0].name not in {"img", "info"}:
+        return entries[0]
+    return folder
 
 
-def tai_tep(ma_drive: str, dich: Path) -> None:
-    """Chỉ đưa tệp tải về vào thư mục đích sau khi kiểm tra kích thước."""
+def download_file(drive_id: str, dest: Path) -> None:
+    """Tải về thư mục tạm, chỉ chuyển vào đích sau khi kiểm tra tệp không rỗng."""
     import gdown
 
-    dich.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=dich.parent) as ten_tam:
-        tep_tam = Path(ten_tam) / dich.name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=dest.parent) as tmp_name:
+        tmp_file = Path(tmp_name) / dest.name
         try:
-            gdown.download(id=ma_drive, output=str(tep_tam), quiet=True)
-        except Exception as loi:
-            raise ValueError(f"Không tải được tệp Drive có mã {ma_drive}.") from loi
-        if not tep_tam.is_file() or tep_tam.stat().st_size == 0:
-            raise ValueError(f"Tệp tải về bị thiếu hoặc rỗng: {dich}")
-        tep_tam.replace(dich)
-    print(f"Đã tải {dich}")
+            gdown.download(id=drive_id, output=str(tmp_file), quiet=True)
+        except Exception as error:
+            raise ValueError(f"Không tải được tệp Drive có mã {drive_id}.") from error
+        if not tmp_file.is_file() or tmp_file.stat().st_size == 0:
+            raise ValueError(f"Tệp tải về bị thiếu hoặc rỗng: {dest}")
+        tmp_file.replace(dest)
+    print(f"Đã tải {dest}")
 
 
-def xu_ly_muc(muc: MucTai, tuy_chon: argparse.Namespace) -> None:
-    """Thực hiện một mục tải và giữ lại dữ liệu cũ nếu giải nén thất bại."""
-    dich = muc.dich if muc.dich is not None else muc.tep
-    if (dich.exists() or dich.is_symlink()) and not tuy_chon.ghi_de:
-        print(f"Bỏ qua đích đã tồn tại: {dich}")
+def process_item(item: DownloadItem, args: argparse.Namespace) -> None:
+    """Tải và giải nén một mục; giữ lại dữ liệu cũ nếu giải nén thất bại."""
+    dest = item.extract_to if item.extract_to is not None else item.file
+    if (dest.exists() or dest.is_symlink()) and not args.overwrite:
+        print(f"Bỏ qua đích đã tồn tại: {dest}")
         return
-    if muc.dich is None or tuy_chon.ghi_de or not muc.tep.is_file():
-        tai_tep(muc.ma_drive, muc.tep)
-    if muc.dich is None:
+    if item.extract_to is None or args.overwrite or not item.file.is_file():
+        download_file(item.drive_id, item.file)
+    if item.extract_to is None:
         return
 
-    for canh_bao in kiem_tra_zip(muc.tep, 4000 if tuy_chon.mau else 11200):
-        print(f"Cảnh báo: {canh_bao}", file=sys.stderr)
-    with TemporaryDirectory(dir=dich.parent) as ten_tam:
-        thu_muc_tam = Path(ten_tam) / "giai_nen"
-        giai_nen_an_toan(muc.tep, thu_muc_tam)
-        goc = chon_thu_muc_goc(thu_muc_tam)
-        ban_cu = Path(ten_tam) / "ban_cu"
-        if dich.exists() or dich.is_symlink():
-            dich.rename(ban_cu)
+    for warning in check_zip(item.file, EXPECTED_PAIRS[args.sample]):
+        print(f"Cảnh báo: {warning}", file=sys.stderr)
+    with TemporaryDirectory(dir=dest.parent) as tmp_name:
+        extracted = Path(tmp_name) / "extracted"
+        safe_extract(item.file, extracted)
+        root = pick_root_dir(extracted)
+        backup = Path(tmp_name) / "backup"
+        if dest.exists() or dest.is_symlink():
+            dest.rename(backup)
         try:
-            doi_ten_thu_muc(goc, dich)
+            rename_with_retry(root, dest)
         except OSError:
-            if ban_cu.exists() or ban_cu.is_symlink():
-                ban_cu.rename(dich)
+            if backup.exists() or backup.is_symlink():
+                backup.rename(dest)
             raise
-    print(f"Đã giải nén vào {dich}")
-    if tuy_chon.xoa_zip:
-        muc.tep.unlink()
+    print(f"Đã giải nén vào {dest}")
+    if args.delete_zip:
+        item.file.unlink()
 
 
-def main(tham_so: list[str] | None = None) -> int:
-    """Đọc tùy chọn và thực hiện kế hoạch tải."""
-    bo_phan_tich = argparse.ArgumentParser(description="Tải dữ liệu và trọng số JIPNet.")
-    bo_phan_tich.add_argument("--what", required=True, choices=("ckpt", "fvc2002", "huong-dan"),
-                             help="Chọn trọng số, dữ liệu FVC2002 hoặc hướng dẫn đăng ký.")
-    bo_phan_tich.add_argument("--db", nargs="+", choices=("DB1A", "DB3A"),
-                             default=["DB1A", "DB3A"], help="Các cơ sở dữ liệu FVC2002.")
-    bo_phan_tich.add_argument("--mau", action="store_true", help="Chọn bộ dữ liệu mẫu.")
-    bo_phan_tich.add_argument("--mo-hinh", nargs="+", choices=ID_TRONG_SO,
-                             default=["JIPNet"], help="Các mô hình cần tải trọng số.")
-    bo_phan_tich.add_argument("--data-dir", type=Path, default=Path("data"),
-                             help="Thư mục chứa dữ liệu.")
-    bo_phan_tich.add_argument("--kem-encoder", action="store_true",
-                             help="Tải thêm trọng số bộ mã hóa JIPNet để huấn luyện.")
-    bo_phan_tich.add_argument("--ghi-de", action="store_true", help="Cho phép thay thế đích.")
-    bo_phan_tich.add_argument("--xoa-zip", action="store_true",
-                             help="Xóa ZIP sau khi giải nén thành công.")
-    bo_phan_tich.add_argument("--dry-run", action="store_true", help="Chỉ in kế hoạch tải.")
-    tuy_chon = bo_phan_tich.parse_args(tham_so)
-    if tuy_chon.what == "huong-dan":
-        print(HUONG_DAN, end="")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Tải dữ liệu và trọng số JIPNet.")
+    parser.add_argument("--what", required=True, choices=("ckpt", "fvc2002", "guide"),
+                        help="Chọn trọng số, dữ liệu FVC2002 hoặc hướng dẫn đăng ký.")
+    parser.add_argument("--db", nargs="+", choices=("DB1A", "DB3A"),
+                        default=["DB1A", "DB3A"], help="Các cơ sở dữ liệu FVC2002.")
+    parser.add_argument("--sample", action="store_true", help="Chọn bộ dữ liệu mẫu.")
+    parser.add_argument("--models", nargs="+", choices=CKPT_DRIVE_IDS,
+                        default=["JIPNet"], help="Các mô hình cần tải trọng số.")
+    parser.add_argument("--data-dir", type=Path, default=Path("data"),
+                        help="Thư mục chứa dữ liệu.")
+    parser.add_argument("--with-encoder", action="store_true",
+                        help="Tải thêm trọng số bộ mã hóa JIPNet để huấn luyện.")
+    parser.add_argument("--overwrite", action="store_true", help="Cho phép thay thế đích.")
+    parser.add_argument("--delete-zip", action="store_true",
+                        help="Xóa ZIP sau khi giải nén thành công.")
+    parser.add_argument("--dry-run", action="store_true", help="Chỉ in kế hoạch tải.")
+    args = parser.parse_args(argv)
+    if args.what == "guide":
+        print(MANUAL_GUIDE, end="")
         return 0
     try:
-        for muc in tao_ke_hoach(tuy_chon):
-            if tuy_chon.dry_run:
-                print(f"https://drive.google.com/uc?id={muc.ma_drive} -> {muc.tep}")
-                if muc.dich is not None:
-                    print(f"Giải nén vào {muc.dich}")
+        for item in build_plan(args):
+            if args.dry_run:
+                print(f"https://drive.google.com/uc?id={item.drive_id} -> {item.file}")
+                if item.extract_to is not None:
+                    print(f"Giải nén vào {item.extract_to}")
             else:
-                xu_ly_muc(muc, tuy_chon)
-    except (OSError, ValueError, BadZipFile, RuntimeError, ImportError) as loi:
-        print(f"Lỗi khi chuẩn bị dữ liệu hoặc trọng số: {loi}", file=sys.stderr)
+                process_item(item, args)
+    except (OSError, ValueError, BadZipFile, RuntimeError, ImportError) as error:
+        print(f"Lỗi khi chuẩn bị dữ liệu hoặc trọng số: {error}", file=sys.stderr)
         return 1
     return 0
 

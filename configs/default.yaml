@@ -22,10 +22,10 @@ models:
 # Các mục dưới đây do thành viên phụ trách bổ sung (xem README, mục Phân công).
 # eval:        Kiên: định dạng scores.csv, các mức FAR báo cáo
 protocol:
-  seed: 7                             # Khởi tạo bộ sinh số ngẫu nhiên khi chia nhóm và ghép cặp.
-  ti_le_xac_thuc: 0.3                   # Tỉ lệ ngón dùng để chọn ngưỡng trên dữ liệu thô.
-  che_do_nguong: cheo_co_so_du_lieu     # Dùng cơ sở dữ liệu khác để chọn ngưỡng vì info thiếu ID ngón.
-  nguon_nhan: info                     # Nhãn của các cặp cắt sẵn lấy từ tệp info.
-  co_so_du_lieu:                       # Ánh xạ mã cơ sở dữ liệu sang tên thư mục chuẩn.
+  seed: 7                          # khởi tạo bộ sinh số ngẫu nhiên khi chia nhóm và ghép cặp
+  val_ratio: 0.3                   # tỉ lệ ngón dùng để chọn ngưỡng trên dữ liệu thô
+  threshold_mode: cross_database   # chọn ngưỡng ở cơ sở dữ liệu khác vì info không có mã ngón
+  label_source: info               # nhãn của các cặp cắt sẵn lấy từ tệp info
+  databases:                       # ánh xạ mã cơ sở dữ liệu sang tên thư mục chuẩn
     DB1A: FVC2002_DB1A_160
     DB3A: FVC2002_DB3A_160
