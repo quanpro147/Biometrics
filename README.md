@@ -66,11 +66,34 @@ python scripts/check_env.py
 | Thành phần | Nguồn | Đặt vào |
 |---|---|---|
 | Trọng số JIPNet và baseline | [Google Drive của tác giả](https://drive.google.com/drive/folders/1q9yopPjOFt9c9odCT1o4nheLvwrJaCu7) | `third_party/JIPNet/ckpts/<Tên mô hình>/` |
-| Tập test FVC2002 DB1_A, DB3_A (cặp 160×160, đã cắt sẵn) | [Google Drive của tác giả](https://drive.google.com/drive/folders/17z14S86t9cs89rYL4_WkuJxek8Aaks1q) | `data/` |
+| Tập test FVC2002 DB1_A, DB3_A (cặp 160×160, đã cắt sẵn) | [Google Drive của tác giả](https://drive.google.com/drive/folders/17z14S86t9cs89rYL4_WkuJxek8Aaks1q) | `data/FVC2002_DB1A_160/`, `data/FVC2002_DB3A_160/` |
 | FVC2002 / FVC2004 bản đầy đủ | Tài liệu bổ sung chương 4, *Handbook of Fingerprint Recognition* (3rd ed., Springer, 2022) | `data/` |
-| FVC2006 | Đăng ký với BiDA Lab (UAM) | `data/` |
+| FVC2006 (DB2_A) | Đăng ký với BiDA Lab (UAM) | `data/FVC2006/` |
+| NIST SD302 | Đăng ký qua trang dataset request của NIST | `data/NIST_SD302/` |
 
-TODO (Khoa): `scripts/download.py` tải tự động hai dòng đầu, kèm hướng dẫn giải nén và cách chia tập.
+### 4.1 Tải tự động
+
+```bash
+python scripts/download.py --what ckpt                    # trọng số JIPNet (kèm --mo-hinh PFVNet DeepPrint DesNet AFRNet để lấy baseline)
+python scripts/download.py --what fvc2002 --db DB1A DB3A  # khoảng 805 MB, giải nén vào data/
+python scripts/download.py --what fvc2002 --mau --db DB1A # bản mẫu 4000 cặp, dùng để thử nhanh
+python scripts/download.py --what huong-dan               # hướng dẫn đăng ký thủ công FVC2006, NIST SD302
+```
+
+Thêm `--dry-run` để chỉ in kế hoạch, `--ghi-de` để tải lại. Script chặn đường dẫn nguy hiểm khi giải nén (zip-slip) và bỏ qua đích đã có. FVC2006 và NIST SD302 cần đăng ký nên không tải tự động.
+
+### 4.2 Chia tập và sinh cặp
+
+```bash
+python -m src.pairs --db DB1A DB3A     # đọc info/*.txt, ghi data/pairs/*.csv và data/pairs/giao_thuc.json
+python -m src.pairs --fvc-raw data/FVC2006/DB2_A --ti-le-xac-thuc 0.3   # dữ liệu đặt tên thô {ngón}_{lần lấy}
+```
+
+Giao thức (cấu hình trong khóa `protocol` của `configs/default.yaml`):
+- **Cặp cắt sẵn của tác giả (FVC2002):** dùng nguyên cặp và nhãn trong `info/`. Tệp `info` không có mã ngón nên không chia theo ngón được; ngưỡng được chọn **chéo cơ sở dữ liệu** (chọn trên DB3_A, kiểm thử trên DB1_A và ngược lại). Mô hình được huấn luyện trên tập khác nên FVC2002 không lọt vào huấn luyện.
+- **Dữ liệu thô (FVC2006, SD302):** chia theo ngón (hoặc theo người) với seed 7, sinh cặp genuine/impostor riêng trong từng phần theo cách của bài báo (mọi cặp có thứ tự cùng ngón là genuine; ảnh đầu của mỗi cặp ghép với một lần lấy ngẫu nhiên của ngón khác làm impostor). Mã kiểm tra hai phần không trùng mã ngón và dừng nếu trùng.
+
+Kiểm thử: `python -m pytest tests -q` (dữ liệu giả, không cần mạng).
 
 ## 5. Lệnh chạy dự kiến
 
