@@ -46,6 +46,11 @@ PATCH_COLUMNS = (
 )
 RAW_COLUMNS = ("img1", "img2", "label", "finger1", "finger2")
 REPO_ROOT = Path(__file__).resolve().parents[1]
+# Bản đầy đủ: số lý thuyết theo bài báo. Bản mẫu: số cặp trong tệp tác giả công bố.
+EXPECTED_COUNTS = {
+    False: {"n_pairs": 11200, "genuine": 5600, "impostor": 5600},
+    True: {"n_pairs": 4000, "genuine": 2000, "impostor": 2000},
+}
 
 
 @dataclass(frozen=True)
@@ -133,8 +138,8 @@ def count_pairs(pairs: Iterable[PatchPair]) -> dict[str, int]:
     return counts
 
 
-def compare_with_paper(counts: Mapping[str, int], db: str) -> list[str]:
-    """Báo chênh lệch so với số cặp lý thuyết của FVC2002 trong bài báo.
+def compare_with_expected(counts: Mapping[str, int], db: str, sample: bool = False) -> list[str]:
+    """Báo chênh lệch so với số cặp dự kiến của FVC2002 (bản đầy đủ hoặc bản mẫu).
 
     Chênh lệch không đồng nghĩa dữ liệu hỏng: bản tác giả công bố có thể đã loại
     một số cặp khi sinh mảnh cắt. Hàm chỉ cảnh báo, không dừng chương trình.
@@ -142,8 +147,8 @@ def compare_with_paper(counts: Mapping[str, int], db: str) -> list[str]:
     if db not in {"DB1A", "DB3A"}:
         return []
     return [
-        f"{db}: {key} có {counts[key]} cặp, số lý thuyết theo bài báo là {expected}."
-        for key, expected in (("n_pairs", 11200), ("genuine", 5600), ("impostor", 5600))
+        f"{db}: {key} là {counts[key]}, số dự kiến là {expected}."
+        for key, expected in EXPECTED_COUNTS[sample].items()
         if counts[key] != expected
     ]
 
@@ -216,14 +221,21 @@ def parse_fvc_name(filename: str | Path) -> tuple[str, str]:
 def scan_raw_dir(
     folder: str | Path, suffixes: Sequence[str] = (".bmp", ".tif", ".tiff", ".png")
 ) -> dict[str, list[str]]:
-    """Gom ảnh trong thư mục theo ngón, sắp theo số lần lấy."""
+    """Gom ảnh trong thư mục theo ngón, sắp theo số lần lấy.
+
+    Mã ngón được chuẩn hóa ("01" và "1" là một ngón) và mỗi lần lấy chỉ được có
+    một ảnh; nếu không, một ngón có thể lọt vào cả hai tập hoặc bị ghép với chính nó.
+    """
     valid_suffixes = {suffix.lower() for suffix in suffixes}
-    by_finger: dict[str, list[tuple[int, str]]] = {}
-    for file in Path(folder).iterdir():
+    by_finger: dict[str, dict[int, str]] = {}
+    for file in sorted(Path(folder).iterdir()):
         if file.is_file() and file.suffix.lower() in valid_suffixes:
             finger, impression = parse_fvc_name(file.name)
-            by_finger.setdefault(finger, []).append((int(impression), file.name))
-    return {finger: [name for _, name in sorted(images)] for finger, images in sorted(by_finger.items())}
+            images = by_finger.setdefault(str(int(finger)), {})
+            previous = images.setdefault(int(impression), file.name)
+            if previous != file.name:
+                raise ValueError(f"{folder}: {previous} và {file.name} cùng một ngón và lần lấy.")
+    return {finger: [images[i] for i in sorted(images)] for finger, images in sorted(by_finger.items())}
 
 
 def make_raw_pairs(images_by_finger: Mapping[str, Sequence[str]], seed: int) -> list[RawPair]:
@@ -290,15 +302,24 @@ def load_config(path: str | Path = REPO_ROOT / "configs" / "default.yaml") -> Pr
     }
 
 
+def raw_dataset_name(raw_dir: Path, data_dir: Path) -> str:
+    """Đặt tên theo đường dẫn trong data_dir: FVC2006/DB2_A thành FVC2006_DB2_A."""
+    raw_dir, data_dir = raw_dir.resolve(), data_dir.resolve()
+    if raw_dir != data_dir and raw_dir.is_relative_to(data_dir):
+        return "_".join(raw_dir.relative_to(data_dir).parts)
+    return raw_dir.name
+
+
 def export_raw_pairs(args: argparse.Namespace, out_dir: Path, config: ProtocolConfig) -> None:
-    """Chia ảnh thô theo ngón và ghi pairs_val.csv, pairs_test.csv."""
+    """Chia ảnh thô theo ngón và ghi <tên bộ>_val.csv, <tên bộ>_test.csv."""
     val_ratio = args.val_ratio
     if val_ratio is None:
         val_ratio = config["val_ratio"]
     splits = make_split_pairs(scan_raw_dir(args.fvc_raw), val_ratio, config["seed"])
     out_dir.mkdir(parents=True, exist_ok=True)
+    dataset = raw_dataset_name(args.fvc_raw, args.data_dir)
     for split_name, pairs in splits.items():
-        dest = out_dir / f"pairs_{split_name}.csv"
+        dest = out_dir / f"{dataset}_{split_name}.csv"
         with dest.open("w", encoding="utf-8", newline="") as file:
             writer = csv.writer(file)
             writer.writerow(RAW_COLUMNS)
@@ -307,8 +328,10 @@ def export_raw_pairs(args: argparse.Namespace, out_dir: Path, config: ProtocolCo
 
 
 def export_patch_pairs(args: argparse.Namespace, out_dir: Path, config: ProtocolConfig) -> None:
-    """Ghi nhãn của từng cơ sở dữ liệu cắt sẵn và mô tả các fold chéo vào protocol.json."""
-    # Fold chéo chỉ có nghĩa khi có từ hai cơ sở dữ liệu trở lên; quét một DB vẫn hợp lệ.
+    """Ghi nhãn của từng cơ sở dữ liệu cắt sẵn; có từ hai DB thì ghi thêm tệp giao thức.
+
+    Quét một DB không tạo fold chéo nên không ghi tệp giao thức, tránh đè tệp đã có.
+    """
     folds = make_cross_folds(args.db) if len(args.db) >= 2 else []
     stats = {}
     warnings = []
@@ -325,9 +348,11 @@ def export_patch_pairs(args: argparse.Namespace, out_dir: Path, config: Protocol
             f"{db}: {counts['n_pairs']} cặp, "
             f"{counts['genuine']} genuine, {counts['impostor']} impostor."
         )
-        for warning in compare_with_paper(counts, db):
+        for warning in compare_with_expected(counts, db, args.sample):
             print(f"Cảnh báo: {warning}", file=sys.stderr)
             warnings.append(warning)
+    if not folds:
+        return
     protocol = {
         "seed": config["seed"],
         "threshold_mode": config["threshold_mode"],
@@ -336,7 +361,8 @@ def export_patch_pairs(args: argparse.Namespace, out_dir: Path, config: Protocol
         "warnings": warnings,
         "label_source": config["label_source"],
     }
-    with (out_dir / "protocol.json").open("w", encoding="utf-8") as file:
+    filename = "protocol_sample1.json" if args.sample else "protocol.json"
+    with (out_dir / filename).open("w", encoding="utf-8") as file:
         json.dump(protocol, file, ensure_ascii=False, indent=2)
         file.write("\n")
 
@@ -347,7 +373,7 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--db", nargs="+", metavar="DB", help="Các cơ sở dữ liệu ảnh cắt sẵn.")
     source.add_argument("--fvc-raw", type=Path, metavar="DIR", help="Thư mục ảnh FVC đặt tên thô.")
     parser.add_argument("--sample", action="store_true", help="Dùng bản FVC2002 mẫu.")
-    parser.add_argument("--data-dir", type=Path, default=Path("data"),
+    parser.add_argument("--data-dir", type=Path, default=REPO_ROOT / "data",
                         help="Thư mục chứa dữ liệu và kết quả xuất cặp.")
     parser.add_argument("--check-size", action="store_true",
                         help="Kiểm tra ảnh cắt sẵn có kích thước 160 × 160 và chế độ L.")

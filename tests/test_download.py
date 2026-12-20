@@ -40,6 +40,12 @@ def test_dry_run(tmp_path, monkeypatch, capsys):
     assert not data_dir.exists()
 
 
+def test_default_data_dir_does_not_depend_on_cwd(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert download.main(["--what", "fvc2002", "--db", "DB1A", "--dry-run"]) == 0
+    assert str(download.REPO_ROOT / "data" / "raw") in capsys.readouterr().out
+
+
 def test_extract_normalizes_root_dir(tmp_path, monkeypatch, capsys):
     def fake_download(id: str, output: str, quiet: bool) -> str:
         assert id == SAMPLE_ID
