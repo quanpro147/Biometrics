@@ -36,8 +36,9 @@ CKPT_DRIVE_IDS = {
     },
     "RidgeNet": {"best.pth": "1QiUB4958-yTEI6Mx1Xb_HZIbJGgqeYQl"},
 }
-CKPT_DIR = Path(__file__).resolve().parents[1] / "third_party/JIPNet/ckpts"
-# Số cặp lý thuyết theo bài báo: bản đầy đủ và bản mẫu.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CKPT_DIR = REPO_ROOT / "third_party/JIPNet/ckpts"
+# Bản đầy đủ: số cặp lý thuyết theo bài báo. Bản mẫu: số cặp trong tệp tác giả công bố.
 EXPECTED_PAIRS = {False: 11200, True: 4000}
 MANUAL_GUIDE = """FVC2006 (BiDA Lab, UAM)
 https://bidalab.eps.uam.es/listdatabases?id=FVC2006
@@ -89,7 +90,7 @@ def build_plan(args: argparse.Namespace) -> list[DownloadItem]:
 
 
 def check_zip(zip_path: Path, n_pairs: int) -> list[str]:
-    """Kiểm tra CRC và trả về cảnh báo nếu số ảnh, số tệp nhãn lệch so với bài báo."""
+    """Kiểm tra CRC và trả về cảnh báo nếu số ảnh, số tệp nhãn lệch so với dự kiến."""
     with ZipFile(zip_path) as archive:
         bad_member = archive.testzip()
         if bad_member is not None:
@@ -104,7 +105,7 @@ def check_zip(zip_path: Path, n_pairs: int) -> list[str]:
         count = sum(m.parent.name == folder and m.suffix == suffix for m in members)
         if count != expected:
             warnings.append(
-                f"{zip_path}: {folder}/*{suffix} có {count} tệp, số lý thuyết theo bài báo là {expected}."
+                f"{zip_path}: {folder}/*{suffix} có {count} tệp, số dự kiến là {expected}."
             )
     return warnings
 
@@ -225,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sample", action="store_true", help="Chọn bộ dữ liệu mẫu.")
     parser.add_argument("--models", nargs="+", choices=CKPT_DRIVE_IDS,
                         default=["JIPNet"], help="Các mô hình cần tải trọng số.")
-    parser.add_argument("--data-dir", type=Path, default=Path("data"),
+    parser.add_argument("--data-dir", type=Path, default=REPO_ROOT / "data",
                         help="Thư mục chứa dữ liệu.")
     parser.add_argument("--with-encoder", action="store_true",
                         help="Tải thêm trọng số bộ mã hóa JIPNet để huấn luyện.")

@@ -85,13 +85,14 @@ Thêm `--dry-run` để chỉ in kế hoạch, `--overwrite` để tải lại. 
 ### 4.2 Chia tập và sinh cặp
 
 ```bash
-python -m src.pairs --db DB1A DB3A     # đọc info/*.txt, ghi data/pairs/*.csv và data/pairs/protocol.json
-python -m src.pairs --fvc-raw data/FVC2006/DB2_A --val-ratio 0.3   # dữ liệu đặt tên thô {ngón}_{lần lấy}
+python -m src.pairs --db DB1A DB3A     # đọc info/*.txt, ghi data/pairs/*.csv và data/pairs/protocol.json (bản mẫu: protocol_sample1.json)
+python -m src.pairs --fvc-raw data/FVC2006/DB2_A --val-ratio 0.3   # ảnh thô {ngón}_{lần lấy}, ghi data/pairs/FVC2006_DB2_A_{val,test}.csv
 ```
 
 Giao thức (cấu hình trong khóa `protocol` của `configs/default.yaml`):
 - **Cặp cắt sẵn của tác giả (FVC2002):** dùng nguyên cặp và nhãn trong `info/`. Tệp `info` không có mã ngón nên không chia theo ngón được; ngưỡng được chọn **chéo cơ sở dữ liệu** (chọn trên DB3_A, kiểm thử trên DB1_A và ngược lại). Mô hình được huấn luyện trên tập khác nên FVC2002 không lọt vào huấn luyện.
-- **Dữ liệu thô (FVC2006, SD302):** chia theo ngón (hoặc theo người) với seed 7, sinh cặp genuine/impostor riêng trong từng phần theo cách của bài báo (mọi cặp có thứ tự cùng ngón là genuine; ảnh đầu của mỗi cặp ghép với một lần lấy ngẫu nhiên của ngón khác làm impostor). Mã kiểm tra hai phần không trùng mã ngón và dừng nếu trùng.
+- **Dữ liệu thô (FVC2006):** chia theo ngón với seed 7, sinh cặp genuine/impostor riêng trong từng phần theo cách của bài báo (mọi cặp có thứ tự cùng ngón là genuine; ảnh đầu của mỗi cặp ghép với một lần lấy ngẫu nhiên của ngón khác làm impostor). Mã kiểm tra hai phần không trùng mã ngón và dừng nếu trùng.
+- **NIST SD302:** chưa hỗ trợ. Bộ này đặt tên ảnh khác FVC và cần chia theo người; sẽ bổ sung khi nhận được dữ liệu.
 
 Kiểm thử: `python -m pytest tests -q` (dữ liệu giả, không cần mạng).
 

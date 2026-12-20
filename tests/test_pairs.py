@@ -64,8 +64,7 @@ def test_scan_database_and_csv_roundtrip(tmp_path):
     assert scanned[0].img2 == "img/2_2.png"
     counts = pairs.count_pairs(scanned)
     assert counts == {"n_pairs": 2, "genuine": 1, "impostor": 1}
-    assert len(pairs.compare_with_paper(counts, "DB1A")) == 3
-    assert pairs.compare_with_paper({"n_pairs": 11200, "genuine": 5600, "impostor": 5600}, "DB3A") == []
+    assert len(pairs.compare_with_expected(counts, "DB1A")) == 3
     csv_file = tmp_path / "pairs.csv"
     pairs.write_pairs_csv(scanned, csv_file)
     assert pairs.read_pairs_csv(csv_file) == scanned
@@ -86,6 +85,14 @@ def test_scan_database_check_size(tmp_path, size, mode):
     Image.new(mode, size).save(db_dir / "img/2_1.png")
     with pytest.raises(ValueError, match="160 × 160"):
         pairs.scan_database(db_dir, check_size=True)
+
+
+def test_compare_with_expected_uses_sample_counts():
+    full = {"n_pairs": 11200, "genuine": 5600, "impostor": 5600}
+    sample = {"n_pairs": 4000, "genuine": 2000, "impostor": 2000}
+    assert pairs.compare_with_expected(full, "DB3A") == []
+    assert pairs.compare_with_expected(sample, "DB3A", sample=True) == []
+    assert len(pairs.compare_with_expected(sample, "DB3A")) == 3
 
 
 def test_make_cross_folds():
@@ -137,6 +144,20 @@ def test_scan_raw_dir(tmp_path):
     }
 
 
+def test_scan_raw_dir_merges_zero_padded_fingers(tmp_path):
+    for name in ("1_1.bmp", "01_2.bmp", "2_1.bmp"):
+        (tmp_path / name).touch()
+    assert pairs.scan_raw_dir(tmp_path) == {"1": ["1_1.bmp", "01_2.bmp"], "2": ["2_1.bmp"]}
+
+
+@pytest.mark.parametrize("duplicate", ["1_1.png", "01_1.bmp"])
+def test_scan_raw_dir_rejects_duplicate_impression(tmp_path, duplicate):
+    for name in ("1_1.bmp", duplicate):
+        (tmp_path / name).touch()
+    with pytest.raises(ValueError, match="cùng một ngón"):
+        pairs.scan_raw_dir(tmp_path)
+
+
 def test_make_raw_pairs():
     images = {"1": ["1_1.bmp", "1_2.bmp", "1_3.bmp"], "2": ["2_1.bmp", "2_2.bmp"]}
     raw_pairs = pairs.make_raw_pairs(images, 7)
@@ -173,7 +194,7 @@ def test_cli_patch_pairs(tmp_path):
     assert pairs.main(["--db", "DB1A", "DB3A", "--sample", "--data-dir", str(tmp_path)]) == 0
     out_dir = tmp_path / "pairs"
     assert len(pairs.read_pairs_csv(out_dir / "FVC2002_DB1A_160_sample1.csv")) == 2
-    protocol = json.loads((out_dir / "protocol.json").read_text(encoding="utf-8"))
+    protocol = json.loads((out_dir / "protocol_sample1.json").read_text(encoding="utf-8"))
     assert protocol["seed"] == 7
     assert protocol["label_source"] == "info"
     assert protocol["folds"] == pairs.make_cross_folds(["DB1A", "DB3A"])
@@ -181,21 +202,31 @@ def test_cli_patch_pairs(tmp_path):
 
 
 def test_cli_raw_pairs(tmp_path):
-    raw_dir = tmp_path / "raw"
-    raw_dir.mkdir()
-    for finger in range(1, 5):
-        for impression in (1, 2):
-            (raw_dir / f"{finger}_{impression}.bmp").touch()
-    assert pairs.main([
-        "--fvc-raw", str(raw_dir), "--val-ratio", "0.5", "--data-dir", str(tmp_path)
-    ]) == 0
-    for set_name in ("val", "test"):
-        csv_file = tmp_path / "pairs" / f"pairs_{set_name}.csv"
-        assert len(csv_file.read_text(encoding="utf-8").splitlines()) == 9
+    # Hai bộ cùng tên DB2_A phải ghi ra tệp riêng, không đè lên nhau.
+    for dataset, n_fingers in (("FVC2004", 4), ("FVC2006", 6)):
+        raw_dir = tmp_path / dataset / "DB2_A"
+        raw_dir.mkdir(parents=True)
+        for finger in range(1, n_fingers + 1):
+            for impression in (1, 2):
+                (raw_dir / f"{finger}_{impression}.bmp").touch()
+        assert pairs.main([
+            "--fvc-raw", str(raw_dir), "--val-ratio", "0.5", "--data-dir", str(tmp_path)
+        ]) == 0
+    for dataset, n_lines in (("FVC2004", 9), ("FVC2006", 13)):
+        for set_name in ("val", "test"):
+            csv_file = tmp_path / "pairs" / f"{dataset}_DB2_A_{set_name}.csv"
+            assert len(csv_file.read_text(encoding="utf-8").splitlines()) == n_lines
 
 
-def test_cli_single_db_has_no_cross_fold(tmp_path):
-    make_db(tmp_path / "FVC2002_DB1A_160_sample1")
-    assert pairs.main(["--db", "DB1A", "--sample", "--data-dir", str(tmp_path)]) == 0
-    protocol = json.loads((tmp_path / "pairs" / "protocol.json").read_text(encoding="utf-8"))
-    assert protocol["folds"] == []
+def test_raw_dataset_name_outside_data_dir(tmp_path):
+    assert pairs.raw_dataset_name(tmp_path / "other" / "DB2_A", tmp_path / "data") == "DB2_A"
+
+
+def test_cli_single_db_keeps_existing_protocol(tmp_path):
+    make_db(tmp_path / "FVC2002_DB1A_160")
+    protocol_file = tmp_path / "pairs" / "protocol.json"
+    protocol_file.parent.mkdir()
+    protocol_file.write_text("{}", encoding="utf-8")
+    assert pairs.main(["--db", "DB1A", "--data-dir", str(tmp_path)]) == 0
+    assert (tmp_path / "pairs" / "FVC2002_DB1A_160.csv").is_file()
+    assert protocol_file.read_text(encoding="utf-8") == "{}"
