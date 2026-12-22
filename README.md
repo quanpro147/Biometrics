@@ -47,17 +47,23 @@ Nhóm tái lập phương pháp **JIPNet**: một mạng lai CNN–Transformer �
 
 ## 3. Cài đặt
 
-Yêu cầu: Python 3.10; GPU NVIDIA được khuyến nghị nhưng không bắt buộc cho phần đánh giá.
+Môi trường chạy của nhóm: **Google Colab, GPU Tesla T4**, Python 3.13, PyTorch 2.14.1 (CUDA 13.0), timm 0.9.12. Phiên bản đầy đủ nằm trong `requirements.txt`.
 
-```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate    |  Linux/macOS: source .venv/bin/activate
-pip install torch==2.1.2 --index-url https://download.pytorch.org/whl/cu121   # chọn bản CUDA phù hợp, hoặc /whl/cpu
-pip install -r requirements.txt
-python scripts/check_env.py
+Trên Colab, chọn `Runtime > Change runtime type > T4 GPU` rồi chạy trong một ô:
+
+```python
+!git clone https://github.com/quanpro147/Biometrics.git
+%cd Biometrics
+!pip install -q -r requirements.txt
+%env TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+!python scripts/check_env.py
 ```
 
-`requirements.txt` khác bản của tác giả ở vài điểm (NumPy 1.x, tên gói `scikit-image`, chỉ một gói OpenCV); lý do ghi ở đầu file.
+Biến `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1` cần thiết vì từ PyTorch 2.6, `torch.load` mặc định `weights_only=True` và không nạp được một số checkpoint của tác giả. Biến này cho phép checkpoint chạy mã khi nạp, nên chỉ dùng với trọng số tải từ nguồn của tác giả ở mục 4.
+
+Các lệnh ở những mục sau viết cho terminal; trong ô Colab thêm `!` ở đầu lệnh (với `cd` thì dùng `%cd`).
+
+`requirements.txt` khác bản của tác giả ở vài điểm (PyTorch của Colab, tên gói `scikit-image`, chỉ một gói OpenCV); lý do ghi ở đầu file.
 
 ## 4. Dữ liệu và trọng số
 
