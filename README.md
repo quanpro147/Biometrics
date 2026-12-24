@@ -80,7 +80,8 @@ Các lệnh ở những mục sau viết cho terminal; trong ô Colab thêm `!` 
 ### 4.1 Tải tự động
 
 ```bash
-python scripts/download.py --what ckpt                        # trọng số JIPNet (kèm --models PFVNet DeepPrint DesNet AFRNet để lấy baseline)
+python scripts/download.py --what ckpt                        # trọng số JIPNet
+python scripts/download.py --what ckpt --models JIPNet PFVNet DeepPrint DesNet AFRNet RidgeNet  # thêm baseline (cần cả PFVNet và RidgeNet)
 python scripts/download.py --what fvc2002 --db DB1A DB3A      # khoảng 805 MB, giải nén vào data/
 python scripts/download.py --what fvc2002 --sample --db DB1A  # bản mẫu 4000 cặp, dùng để thử nhanh
 python scripts/download.py --what guide                       # hướng dẫn đăng ký thủ công FVC2006, NIST SD302
