@@ -11,7 +11,7 @@ những gì khác với `configs/default.yaml`; đường dẫn, seed và thiế
 | `E4_overlap_strata.yaml` | Kiểm chứng hạn chế 2 | TAR giảm ra sao khi vùng chồng lấn nhỏ, góc lệch lớn? | Khoa |
 | `E5_patch_size.yaml` | Siêu tham số | Ảnh nhỏ hơn (128, 96) làm hiệu năng giảm bao nhiêu? | Vinh |
 | `E6_noise_robustness.yaml` | Kiểm chứng hạn chế 3 | Ảnh khô, ướt, ấn mạnh ảnh hưởng thế nào? | Hiếu |
-| `E7_cross_dataset_fvc2006.yaml` | Cross-dataset | Trọng số có tổng quát sang cảm biến khác không? | Khoa |
+| `E7_cross_dataset_fvc2002_db2.yaml` | Cross-dataset | Trọng số có tổng quát sang cảm biến khác không? | Khoa |
 | `E8_threshold_bootstrap.yaml` | Siêu tham số | Ngưỡng chọn chéo lệch bao nhiêu so với ngưỡng tối ưu; khoảng tin cậy của EER, TAR? | Vinh |
 | `E9_efficiency.yaml` | Siêu tham số (hiệu quả) | Tham số, bộ nhớ, độ trễ trên T4/CPU; fp16, int8 làm giảm độ chính xác bao nhiêu? | Kiên |
 | `I1_symmetric_score.yaml` | Ablation (cải tiến) | Gộp điểm hai chiều, hiệu chỉnh quyết định theo độ tin cậy tư thế (Pose-aware Decision Calibration của Seminar 1) và lựa chọn quét lại có giúp không? | Quân, Vinh |

@@ -1,6 +1,6 @@
 # Kịch bản video demo (cuối kỳ)
 
-Phụ trách: Vinh. Thời lượng mục tiêu: **khoảng 5 phút**, tối đa 6 phút.
+Phụ trách: Vinh. Thời lượng mục tiêu: **5–10 phút** theo yêu cầu đồ án (các cảnh dưới đây cộng lại 5 phút, nên nới thêm cảnh 3–6 để không bị thiếu).
 Ngôn ngữ: tiếng Việt, thuật ngữ giữ tiếng Anh khi bài báo dùng (genuine, impostor, EER, TAR@FAR).
 
 ## Chuẩn bị trước khi quay
@@ -9,7 +9,7 @@ Ngôn ngữ: tiếng Việt, thuật ngữ giữ tiếng Anh khi bài báo dùng
       bản mẫu FVC2002 DB1A (`scripts/download.py --what fvc2002 --sample --db DB1A`). Quay lại
       các ô này nhưng cắt bớt phần chờ khi dựng.
 - [ ] Chọn trước 3 cặp và ghi mã cặp vào bảng dưới: một genuine điểm cao, một impostor điểm
-      thấp, một genuine khó (chồng lấn nhỏ hoặc điểm gần ngưỡng); thêm một cặp có `gap` lớn
+      thấp, một **trường hợp sai** (genuine ít chồng lấn, điểm dưới ngưỡng nên bị từ chối); thêm một cặp có `gap` lớn
       nhất ở E3 cho cảnh 5. E1, E3 chạy trên bản đầy đủ, nên nếu chọn từ `scores.csv` thì
       tải bản đầy đủ DB1A và **bỏ `--sample`** trong các lệnh bên dưới; nếu chỉ có bản mẫu
       thì chạy thử demo trên vài cặp để chọn.
@@ -19,13 +19,15 @@ Ngôn ngữ: tiếng Việt, thuật ngữ giữ tiếng Anh khi bài báo dùng
       `results/*/figures/`.
 - [ ] Phóng to font Colab (Ctrl + +), ẩn thanh bên, tắt thông báo. Quay 1920 × 1080.
 - [ ] **Không** hiển thị dữ liệu cá nhân, email, token Drive. Ảnh vân tay chỉ lấy từ FVC2002
-      (bộ dữ liệu công khai cho nghiên cứu), không đưa ảnh vào repo.
+      (bộ dữ liệu công khai), không đưa ảnh vào repo. Khi dựng, **làm mờ Gauss** mọi ảnh vân tay
+      và ảnh chồng để không đọc được minutiae.
+- [ ] Quay ở đúng commit nộp bài.
 
 | Mục | Giá trị (điền khi quay) |
 |---|---|
 | Cặp genuine dễ | `DB1A`, pair-id `____` |
 | Cặp impostor | `DB1A`, pair-id `____` |
-| Cặp genuine khó | `DB1A`, pair-id `____` |
+| Cặp genuine bị từ chối (trường hợp sai) | `DB1A`, pair-id `____` |
 | Cặp lệch thứ tự lớn (E3) | `DB1A`, pair-id `____` |
 | Ngưỡng | `____` (chọn trên DB3A) |
 
@@ -34,10 +36,10 @@ Ngôn ngữ: tiếng Việt, thuật ngữ giữ tiếng Anh khi bài báo dùng
 | # | Thời lượng | Màn hình | Lời thoại (gợi ý) | Người nói |
 |---|---|---|---|---|
 | 1 | 0:00 – 0:30 | Slide tiêu đề → hình `third_party/JIPNet/images/flowchart.png` | "Nhóm 04 tái lập JIPNet, bài báo IEEE TIFS 2025. Cảm biến vân tay trên điện thoại rất nhỏ, hai lần chạm chỉ chồng lên nhau một phần, ít minutiae. JIPNet nhận một cặp ảnh và cùng lúc trả lời hai câu hỏi: hai ảnh có cùng ngón không, và ảnh thứ hai lệch bao nhiêu so với ảnh thứ nhất." | Vinh |
-| 2 | 0:30 – 1:10 | Colab: các ô clone, `pip install`, `check_env.py`, `download.py` (cắt nhanh) | "Toàn bộ chạy trên Google Colab với GPU T4. Mã gốc của tác giả giữ nguyên trong `third_party`; phần nhóm viết nằm trong `src`, `scripts` và `demo`. Trọng số là bản pretrained của tác giả vì dữ liệu huấn luyện có NIST SD14 đã bị rút." | Vinh |
-| 3 | 1:10 – 2:10 | `python demo/demo.py --db DB1A --sample --pair-id <genuine dễ>` → kết quả in ra → mở ảnh chồng | "Đây là một cặp genuine. Mạng trả về xác suất 0,9x, lớn hơn ngưỡng nên chấp nhận. Nhánh tư thế dự đoán góc và độ dịch; so với tư thế thật từ dữ liệu, sai số chỉ vài độ và vài pixel. Trong ảnh chồng, vân của ảnh một màu đỏ, ảnh hai sau khi căn chỉnh màu xanh; chỗ trùng nhau chuyển đen, cho thấy căn chỉnh khớp." | Vinh |
+| 2 | 0:30 – 1:10 | Colab: `git log -1` để hiện mã commit, các ô clone, `pip install`, `check_env.py`, `download.py` (cắt nhanh) | "Toàn bộ chạy trên Google Colab với GPU T4. Mã gốc của tác giả giữ nguyên trong `third_party`; phần nhóm viết nằm trong `src`, `scripts` và `demo`. Trọng số là bản pretrained của tác giả vì dữ liệu huấn luyện có NIST SD14 đã bị rút." | Vinh |
+| 3 | 1:10 – 2:10 | `python demo/demo.py --db DB1A --sample --pair-id <genuine dễ>` → kết quả in ra → mở ảnh chồng | "Ảnh thứ nhất là ảnh đăng ký, ảnh thứ hai là ảnh xác thực. Đây là một cặp genuine. Mạng trả về xác suất 0,9x, lớn hơn ngưỡng nên chấp nhận. Nhánh tư thế dự đoán góc và độ dịch; so với tư thế thật từ dữ liệu, sai số chỉ vài độ và vài pixel. Trong ảnh chồng, vân của ảnh một màu đỏ, ảnh hai sau khi căn chỉnh màu xanh; chỗ trùng nhau chuyển đen, cho thấy căn chỉnh khớp." | Vinh |
 | 4a | 2:10 – 2:35 | Demo với cặp impostor | "Một cặp khác ngón: xác suất gần 0, từ chối. Với impostor không có tư thế đúng nên chương trình không tính sai số tư thế, và ảnh chồng không khớp." | Vinh |
-| 4b | 2:35 – 3:00 | Demo với cặp genuine khó | "Cặp này cùng ngón nhưng vùng chung rất nhỏ. Điểm thấp hơn hẳn, gần ngưỡng. Đây là trường hợp nhóm kiểm chứng ở thí nghiệm E4." | Vinh |
+| 4b | 2:35 – 3:00 | Demo với cặp genuine bị từ chối | "Đây là một trường hợp hệ thống quyết định sai: hai ảnh cùng ngón nhưng bị từ chối. Vùng chung rất nhỏ nên điểm thấp hơn ngưỡng. Nhóm kiểm chứng ảnh hưởng này ở thí nghiệm E4." | Vinh |
 | 5 | 3:00 – 3:40 | Demo `--swap` với cặp lệch thứ tự lớn | "Khi đọc mã, nhóm thấy cross-attention được tính tuần tự nên đổi thứ tự hai ảnh có thể đổi điểm. Ở đây p(A,B) và p(B,A) lệch nhau ___. Cải tiến của nhóm lấy trung bình hai chiều nên kết quả không còn phụ thuộc ảnh nào là ảnh đăng ký. Dòng 'Bất định tư thế' là cách nhóm hiện thực đề xuất Pose-aware Decision Calibration ở Seminar 1: nếu hai tư thế không nghịch đảo nhau, hệ thống yêu cầu quét lại thay vì quyết định ngay." | Vinh |
 | 6 | 3:40 – 4:40 | Bảng E1 (nhóm vs Table V), ROC/DET, một biểu đồ E4 hoặc E5, bảng ablation I1 | "Trên FVC2002 DB1_A, nhóm đo được EER ___ và TAR@FAR 10⁻³ là ___, so với 0,01 và 0,93 trong bài báo. Thứ hạng với các baseline ___. Khoảng tin cậy bootstrap cho thấy ___. Hiệu năng giảm khi ___." (điền từ `results/`) | Người phụ trách thí nghiệm tương ứng |
 | 7 | 4:40 – 5:00 | Slide kết luận + link GitHub | "Tóm lại, nhóm tái lập được ___, xác nhận/chưa xác nhận ___, và đề xuất ___. Mã, cấu hình và kết quả ở github.com/quanpro147/Biometrics." | Quân |
@@ -62,7 +64,9 @@ from IPython.display import Image; Image("demo/outputs/DB1A_<ID>_overlay.png")
 
 ## Dựng và nộp
 
-- Cắt các đoạn chờ tải/cài đặt; giữ lại lệnh và kết quả in ra.
+- Cắt các đoạn chờ tải/cài đặt, ghi trên màn hình khoảng thời gian đã bỏ qua; giữ lại lệnh và
+  kết quả in ra, không cắt ghép kết quả.
 - Thêm phụ đề cho các con số chính (xác suất, sai số, EER, TAR@FAR).
-- Xuất MP4 H.264, kiểm tra âm thanh, đặt tên `Nhom04_JIPNet_demo.mp4`; đưa link video vào
-  README và báo cáo cuối kỳ. Không đưa tệp video vào repo.
+- Xuất MP4 H.264, kiểm tra âm thanh, đặt tên `Nhom04_JIPNet_demo.mp4`; tải lên Google Drive
+  hoặc OneDrive, chỉ chia sẻ cho giảng viên và TA, ghi đường dẫn trong `url.txt` của bài nộp.
+  Không đưa tệp video hay đường dẫn video vào repo công khai.

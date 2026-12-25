@@ -73,8 +73,7 @@ Các lệnh ở những mục sau viết cho terminal; trong ô Colab thêm `!` 
 |---|---|---|
 | Trọng số JIPNet và baseline | [Google Drive của tác giả](https://drive.google.com/drive/folders/1q9yopPjOFt9c9odCT1o4nheLvwrJaCu7) | `third_party/JIPNet/ckpts/<Tên mô hình>/` |
 | Tập test FVC2002 DB1_A, DB3_A (cặp 160×160, đã cắt sẵn) | [Google Drive của tác giả](https://drive.google.com/drive/folders/17z14S86t9cs89rYL4_WkuJxek8Aaks1q) | `data/FVC2002_DB1A_160/`, `data/FVC2002_DB3A_160/` |
-| FVC2002 / FVC2004 bản đầy đủ | Tài liệu bổ sung chương 4, *Handbook of Fingerprint Recognition* (3rd ed., Springer, 2022) | `data/` |
-| FVC2006 (DB2_A) | Đăng ký với BiDA Lab (UAM) | `data/FVC2006/` |
+| FVC2002 bản đầy đủ (dùng DB2_A cho E7) | Tài liệu bổ sung chương 4, *Handbook of Fingerprint Recognition* (3rd ed., Springer, 2022), dẫn từ [trang FVC2002](http://bias.csr.unibo.it/fvc2002/download.asp) | `data/FVC2002/DB2_A/` |
 | NIST SD302 | Đăng ký qua trang dataset request của NIST | `data/NIST_SD302/` |
 
 ### 4.1 Tải tự động
@@ -84,21 +83,21 @@ python scripts/download.py --what ckpt                        # trọng số JIP
 python scripts/download.py --what ckpt --models JIPNet PFVNet DeepPrint DesNet AFRNet RidgeNet  # thêm baseline (cần cả PFVNet và RidgeNet)
 python scripts/download.py --what fvc2002 --db DB1A DB3A      # khoảng 805 MB, giải nén vào data/
 python scripts/download.py --what fvc2002 --sample --db DB1A  # bản mẫu 4000 cặp, dùng để thử nhanh
-python scripts/download.py --what guide                       # hướng dẫn đăng ký thủ công FVC2006, NIST SD302
+python scripts/download.py --what guide                       # hướng dẫn lấy thủ công FVC2002 bản đầy đủ, NIST SD302
 ```
 
-Thêm `--dry-run` để chỉ in kế hoạch, `--overwrite` để tải lại. Script chặn đường dẫn nguy hiểm khi giải nén (zip-slip) và bỏ qua đích đã có. FVC2006 và NIST SD302 cần đăng ký nên không tải tự động.
+Thêm `--dry-run` để chỉ in kế hoạch, `--overwrite` để tải lại. Script chặn đường dẫn nguy hiểm khi giải nén (zip-slip) và bỏ qua đích đã có. FVC2002 bản đầy đủ và NIST SD302 phải lấy thủ công.
 
 ### 4.2 Chia tập và sinh cặp
 
 ```bash
 python -m src.pairs --db DB1A DB3A     # đọc info/*.txt, ghi data/pairs/*.csv và data/pairs/protocol.json (bản mẫu: protocol_sample1.json)
-python -m src.pairs --fvc-raw data/FVC2006/DB2_A --val-ratio 0.3   # ảnh thô {ngón}_{lần lấy}, ghi data/pairs/FVC2006_DB2_A_{val,test}.csv
+python -m src.pairs --fvc-raw data/FVC2002/DB2_A --val-ratio 0.3   # ảnh thô {ngón}_{lần lấy}, ghi data/pairs/FVC2002_DB2_A_{val,test}.csv
 ```
 
 Giao thức (cấu hình trong khóa `protocol` của `configs/default.yaml`):
 - **Cặp cắt sẵn của tác giả (FVC2002):** dùng nguyên cặp và nhãn trong `info/`. Tệp `info` không có mã ngón nên không chia theo ngón được; ngưỡng được chọn **chéo cơ sở dữ liệu** (chọn trên DB3_A, kiểm thử trên DB1_A và ngược lại). Mô hình được huấn luyện trên tập khác nên FVC2002 không lọt vào huấn luyện.
-- **Dữ liệu thô (FVC2006):** chia theo ngón với seed 7, sinh cặp genuine/impostor riêng trong từng phần theo cách của bài báo (mọi cặp có thứ tự cùng ngón là genuine; ảnh đầu của mỗi cặp ghép với một lần lấy ngẫu nhiên của ngón khác làm impostor). Mã kiểm tra hai phần không trùng mã ngón và dừng nếu trùng.
+- **Dữ liệu thô (FVC2002 DB2_A):** chia theo ngón với seed 7, sinh cặp genuine/impostor riêng trong từng phần theo cách của bài báo (mọi cặp có thứ tự cùng ngón là genuine; ảnh đầu của mỗi cặp ghép với một lần lấy ngẫu nhiên của ngón khác làm impostor). Mã kiểm tra hai phần không trùng mã ngón và dừng nếu trùng.
 - **NIST SD302:** chưa hỗ trợ. Bộ này đặt tên ảnh khác FVC và cần chia theo người; sẽ bổ sung khi nhận được dữ liệu.
 
 Kiểm thử: `python -m pytest tests -q` (dữ liệu giả, không cần mạng).
@@ -142,18 +141,30 @@ Kiểm thử bằng ảnh tổng hợp, không cần tải dữ liệu hay trọ
 python -m pytest tests/test_run_eval.py -q
 ```
 
-TODO (Vinh): lệnh demo `demo/demo.py`.
+### 5.2 Demo một cặp ảnh
+
+```bash
+python demo/demo.py --db DB1A --sample --pair-id 12          # một cặp trong bản mẫu
+python demo/demo.py --db DB1A --sample --pair-id 12 --swap   # chạy thêm thứ tự ngược lại
+python demo/demo.py --img1 a.png --img2 b.png                # hai ảnh bất kỳ
+```
+
+Lệnh in xác suất, quyết định theo ngưỡng (mặc định 0,5, tạm thời) và tư thế dự đoán. Ảnh chồng và tệp JSON ghi vào `demo/outputs/`, thư mục này Git bỏ qua vì chứa ảnh vân tay. Kịch bản video: [`demo/SCRIPT.md`](demo/SCRIPT.md).
 
 ## 6. Trạng thái hiện tại
 
 - [x] Khung repo, mã gốc trong `third_party/`, `requirements.txt`, `.gitignore`
-- [ ] Chạy thử `inference.py` với trọng số pretrained (chưa kiểm chứng môi trường trong `requirements.txt`)
-- [ ] Script tải dữ liệu và chia tập
+- [x] Chạy thử JIPNet với trọng số pretrained trên Colab
+- [x] Script tải dữ liệu và chia tập
 - [x] Bảng đối chiếu mã ↔ bài báo (`docs/code_mapping.md`)
 - [x] Khung xuất điểm so khớp và kiểm thử trên dữ liệu giả
-- [ ] Demo và kế hoạch thí nghiệm
+- [x] Khung demo, kịch bản video, cấu hình E1–E9, I1 và kế hoạch
+- [ ] Độ đo và biểu đồ (`src/metrics.py`, `src/plots.py`)
+- [ ] Chạy các thí nghiệm E1–E9
+- [ ] Cải tiến I1 (`src/improvements/`)
+- [ ] Video demo và báo cáo cuối kỳ
 
-TODO (Vinh): cập nhật mục này theo kế hoạch đến cuối kỳ.
+Hạn nộp đồ án: 15/01/2027. Mốc từng giai đoạn và người phụ trách: [`docs/plan.md`](docs/plan.md).
 
 ## 7. Phân công
 
