@@ -1,0 +1,34 @@
+# E8 - Ngưỡng quyết định và độ tin cậy thống kê của các độ đo.
+id: E8
+type: hyperparameter
+status: planned
+owner: [Vinh]
+question: >
+  (a) Ngưỡng chọn chéo giữa DB3A và DB1A làm ACC thấp hơn ngưỡng tối ưu trên chính tập
+  kiểm thử bao nhiêu? (b) Khoảng tin cậy 95% của EER và TAR@FAR=1e-3 rộng đến đâu, và
+  chênh lệch JIPNet - baseline có vượt khoảng đó không?
+
+models: [JIPNet, PFVNet, DeepPrint, DesNet, AFRNet, AKAZE]
+
+data:
+  reuse_scores_from: results/E1_reproduce_fvc2002/   # không chạy lại mô hình
+
+threshold:
+  candidates: [cross_database, oracle_test, fixed_0.5]
+
+bootstrap:
+  n_resamples: 1000
+  seed: 7
+  unit: pair_id          # tệp info không có mã ngón nên lấy mẫu lại theo cặp;
+                         # ghi rõ đây là ước lượng lạc quan vì các cặp dùng chung ảnh gốc
+  confidence: 0.95
+
+metrics: [acc, eer_ci, tar_at_far_ci]
+far_levels: [1.0e-3]
+
+output_dir: results/E8_threshold_bootstrap/
+
+expected: >
+  Ngưỡng chọn chéo làm ACC giảm không quá vài phần nghìn với JIPNet. Khoảng tin cậy của
+  TAR@FAR=1e-3 rộng (vài điểm phần trăm) nên chỉ kết luận khác biệt khi khoảng của hai
+  phương pháp không chồng nhau.

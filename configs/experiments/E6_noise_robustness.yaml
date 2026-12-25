@@ -1,0 +1,40 @@
+# E6 - Kiểm chứng hạn chế 3 (một phần): độ bền với điều kiện chụp.
+# Dùng các hàm nhiễu có sẵn của tác giả trong third_party/JIPNet/add_noise.py.
+id: E6
+type: limitation
+status: planned
+owner: [Hiếu]
+question: >
+  Khi ảnh thứ hai bị khô, ướt hoặc ấn mạnh, EER và TAR@FAR của JIPNet và PFVNet giảm
+  bao nhiêu?
+
+models: [JIPNet, PFVNet]
+
+data:
+  databases: [DB1A, DB3A]
+  pairs_dir: data/pairs/
+  sample: false
+
+input:
+  patch_size: 160
+  order: as_is
+  perturbation:
+    apply_to: img2       # mô phỏng lần xác thực có chất lượng kém hơn lần đăng ký
+    seed: 7              # add_noise dùng np.random toàn cục, đặt seed trước mỗi cặp
+    variants:
+      - {name: clean}
+      - {name: dry_sensor, fn: sensor_noise, kwargs: {do_wet: false}}
+      - {name: wet_sensor, fn: sensor_noise, kwargs: {do_wet: true}}
+      - {name: dryness, fn: dryness}
+      - {name: heavypress, fn: heavypress}
+
+metrics: [eer, tar_at_far, auc]
+far_levels: [1.0e-3]
+plots: [metric_vs_variant]
+
+output_dir: results/E6_noise_robustness/
+
+expected: >
+  Cả hai mô hình giảm hiệu năng, nhiều nhất với nhiễu ướt (vùng đen lớn che đường vân).
+  JIPNet có thể giảm ít hơn vì bộ mã hóa được tiền huấn luyện bằng tác vụ tăng cường ảnh,
+  nhưng điều này chưa được bài báo đo trực tiếp nên là giả thuyết cần kiểm chứng.

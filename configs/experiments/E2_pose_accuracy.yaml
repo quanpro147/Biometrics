@@ -1,0 +1,40 @@
+# E2 - Độ chính xác của nhánh ước lượng tư thế (Stage 4-R).
+id: E2
+type: reproduction
+status: planned
+owner: [Kiên]
+question: >
+  Trên các cặp genuine, tư thế tương đối dự đoán (cos, sin, tx, ty) lệch bao nhiêu so với
+  tư thế thật suy ra từ tệp info của tác giả?
+
+models: [JIPNet]
+
+data:
+  databases: [DB1A, DB3A]
+  pairs_dir: data/pairs/
+  sample: false
+  labels: [1]            # chỉ cặp genuine mới có tư thế tương đối đúng
+
+input:
+  patch_size: 160
+  order: as_is
+  perturbation: null
+
+pose:
+  # Tư thế thật: reverse_info(info1, info2) trong third_party/JIPNet/data_loader.py,
+  # vector đích [cos θ, sin θ, tx, ty] như load_dataset_train.__getitem__.
+  ground_truth: reverse_info
+  normalize_pred: true   # norm_pred của inference.py
+  success_thresholds:    # cặp "căn chỉnh thành công" khi đạt cả hai ngưỡng
+    rotation_deg: [5, 10, 20]
+    translation_px: [5, 10, 20]
+
+metrics: [rotation_error_deg, translation_error_px, success_rate]
+plots: [error_cdf]
+
+output_dir: results/E2_pose_accuracy/
+
+expected: >
+  Phần lớn cặp genuine có sai số góc dưới 10 độ và sai số dịch dưới 10 pixel; sai số tăng
+  khi vùng chồng lấn nhỏ (liên hệ E4). Trước khi chạy toàn bộ cần kiểm tra quy ước dấu
+  của reverse_info trên vài cặp bằng ảnh chồng của demo/demo.py.

@@ -1,0 +1,52 @@
+# I1 - Cải tiến của nhóm và ablation: điểm đối xứng + hiệu chỉnh quyết định theo độ tin cậy
+# tư thế. Đây là cách hiện thực cụ thể đề xuất "Pose-aware Decision Calibration" ở mục 5.2
+# báo cáo Seminar 1: độ bất định của tư thế được ước lượng bằng mức không nhất quán giữa
+# tư thế hai chiều H(A→B) và H(B→A)⁻¹, không cần huấn luyện lại.
+# Mã đặt trong src/improvements/symmetric.py (chưa viết).
+id: I1
+type: ablation
+status: planned
+owner: [Quân, Vinh]
+question: >
+  (a) Gộp p(A,B) và p(B,A), rồi phạt các cặp có tư thế hai chiều không nhất quán, có giảm
+  EER và tăng TAR@FAR=1e-3 so với JIPNet gốc không? (b) Nếu cho phép hệ thống yêu cầu quét
+  lại khi tư thế không đáng tin, FAR và FRR giảm bao nhiêu với tỉ lệ quét lại bao nhiêu?
+
+models: [JIPNet]
+
+data:
+  databases: [DB1A, DB3A]
+  pairs_dir: data/pairs/
+  sample: false
+  reuse_scores_from: results/E3_order_symmetry/   # đã có điểm và tư thế cả hai chiều từ E3
+
+pose_consistency:
+  # d_theta, d_t: sai lệch góc (độ) và độ dịch (pixel) giữa H(A→B) và nghịch đảo của H(B→A).
+  tau_rotation_deg: 10       # chọn trên DB3A, kiểm thử trên DB1A và ngược lại
+  tau_translation_px: 10
+
+variants:
+  - name: baseline           # p(A, B) như mã gốc
+  - name: sym_mean           # s = (p(A,B) + p(B,A)) / 2
+  - name: sym_min            # min(p(A,B), p(B,A)): thận trọng hơn ở FAR thấp
+  - name: sym_mean_pose      # s · exp(-d_theta / tau_rotation - d_t / tau_translation)
+  - name: sym_mean_rescan    # như sym_mean, nhưng cặp có d vượt ngưỡng thì "yêu cầu quét lại"
+    rescan:                  # (bỏ khỏi quyết định, đếm riêng), đúng như đề xuất Seminar 1
+      d_rotation_deg: [10, 20, 30]
+      d_translation_px: [10, 20, 30]
+
+threshold:
+  mode: cross_database
+
+metrics: [eer, tar_at_far, auc, acc, far, frr, rescan_rate]
+far_levels: [1.0e-2, 1.0e-3]
+plots: [roc, det, frr_vs_rescan_rate]
+
+output_dir: results/I1_symmetric_score/
+
+expected: >
+  sym_mean loại hết bất đối xứng của E3 và cải thiện nhẹ hoặc giữ nguyên EER. Kiểm tra nhất
+  quán tư thế có thể giảm điểm của impostor có xác suất cao do tư thế hai chiều của chúng
+  không khớp, giúp TAR ở FAR thấp. Với lựa chọn quét lại, kỳ vọng giảm FRR ở cặp chồng lấn
+  nhỏ với tỉ lệ quét lại vài phần trăm. Chi phí: suy luận gấp đôi. Nếu không cải thiện thì
+  báo cáo kết quả âm và phân tích lý do.

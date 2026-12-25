@@ -1,0 +1,38 @@
+# E3 - Kiểm chứng hạn chế 1: điểm số phụ thuộc thứ tự hai ảnh.
+# Cơ sở: CA tính tuần tự trong models/ViT/module/transformer.py (báo cáo Seminar 2, mục 2.2).
+id: E3
+type: limitation
+status: planned
+owner: [Vinh]
+question: >
+  Với cùng một cặp (A, B), p(A, B) và p(B, A) chênh nhau bao nhiêu, và EER, TAR@FAR có
+  thay đổi khi đảo thứ tự toàn bộ tập không?
+
+models: [JIPNet]
+
+data:
+  databases: [DB1A, DB3A]
+  pairs_dir: data/pairs/
+  sample: false
+
+input:
+  patch_size: 160
+  order: both            # chạy cả (A, B) và (B, A), ghi variant=order=as_is|swapped
+  perturbation: null
+
+analysis:
+  score_gap: abs         # |p(A,B) - p(B,A)| theo từng cặp
+  report_quantiles: [0.5, 0.9, 0.99, 1.0]
+  decision_flip: true    # số cặp đổi quyết định chấp nhận/từ chối tại ngưỡng của E1
+
+metrics: [eer, tar_at_far, auc, score_gap, decision_flip_rate]
+far_levels: [1.0e-3]
+plots: [scatter_ab_vs_ba, gap_hist]
+
+output_dir: results/E3_order_symmetry/
+
+expected: >
+  Lúc huấn luyện, tác giả đảo thứ tự cặp ngẫu nhiên với xác suất 0,5 (load_dataset_train),
+  nên độ lệch trung bình nhỏ. Kỳ vọng vẫn có một phần nhỏ cặp gần ngưỡng đổi quyết định,
+  tập trung ở cặp genuine có vùng chồng lấn nhỏ. Nếu độ lệch gần như bằng 0 thì ghi nhận
+  hạn chế này không đáng kể và giữ I1 ở mức kiểm tra.
