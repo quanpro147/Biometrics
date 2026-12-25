@@ -22,6 +22,13 @@ from src.pairs import PatchPair, count_pairs, read_pairs_csv
 from src.utils.seed import set_seed
 
 
+AKAZE_FALLBACK_SCORE = -1000.0
+
+
+class AkazeMatchError(ValueError):
+    """Cặp ảnh không đủ đặc trưng hoặc đối sánh để A-KAZE căn chỉnh."""
+
+
 def read_patch(root: Path, filename: str, size: int) -> np.ndarray:
     path = (root / filename).resolve()
     if not path.is_relative_to(root.resolve()):
@@ -82,13 +89,13 @@ def score_pair(bundle: ModelBundle, img1: np.ndarray, img2: np.ndarray) -> float
         kp1, des1 = detector.detectAndCompute(clahe.apply(img1), None)
         kp2, des2 = detector.detectAndCompute(clahe.apply(img2), None)
         if des1 is None or des2 is None:
-            raise ValueError("AKAZE không tìm được đặc trưng ở một trong hai ảnh.")
+            raise AkazeMatchError("AKAZE không tìm được đặc trưng ở một trong hai ảnh.")
         center = np.array([[bundle.patch_size // 2] * 2])
         # matchDes yêu cầu đủ 15 đối sánh sau lọc không gian.
         try:
             score, _ = bundle.matcher(kp1, kp2, des1, des2, bundle.patch_size, center)
         except (IndexError, cv2.error, AttributeError, TypeError) as exc:
-            raise ValueError("AKAZE thiếu đối sánh hoặc không căn chỉnh được cặp.") from exc
+            raise AkazeMatchError("AKAZE thiếu đối sánh hoặc không căn chỉnh được cặp.") from exc
         return float(score)
 
     inputs = [torch.as_tensor(img, device=bundle.device, dtype=torch.float32)[None, None]
@@ -101,8 +108,9 @@ def score_pair(bundle: ModelBundle, img1: np.ndarray, img2: np.ndarray) -> float
     return score.item()
 
 
-def write_scores(bundle: ModelBundle, db: str, root: Path, pairs: list[PatchPair], writer) -> None:
+def write_scores(bundle: ModelBundle, db: str, root: Path, pairs: list[PatchPair], writer) -> list[int]:
     seen = set()
+    fallback_pair_ids: list[int] = []
     for pair in pairs:
         if pair.label not in (0, 1) or pair.pair_id in seen:
             raise ValueError(f"{db}/{pair.pair_id}: nhãn không hợp lệ hoặc mã cặp bị lặp.")
@@ -110,7 +118,13 @@ def write_scores(bundle: ModelBundle, db: str, root: Path, pairs: list[PatchPair
         try:
             first = read_patch(root, pair.img1, bundle.patch_size)
             second = read_patch(root, pair.img2, bundle.patch_size)
-            score = score_pair(bundle, first, second)
+            try:
+                score = score_pair(bundle, first, second)
+            except AkazeMatchError:
+                if bundle.name != "AKAZE":
+                    raise
+                score = AKAZE_FALLBACK_SCORE
+                fallback_pair_ids.append(pair.pair_id)
             if not math.isfinite(score):
                 raise ValueError("Điểm không hữu hạn.")
             if bundle.name in ("JIPNet", "PFVNet") and not 0 <= score <= 1:
@@ -118,6 +132,7 @@ def write_scores(bundle: ModelBundle, db: str, root: Path, pairs: list[PatchPair
         except (OSError, ValueError, RuntimeError, cv2.error) as error:
             raise ValueError(f"{bundle.name} {db}/{pair.pair_id}: {error}") from error
         writer.writerow((db, pair.pair_id, pair.label, score))
+    return fallback_pair_ids
 
 
 def run(args: argparse.Namespace) -> Path:
@@ -168,11 +183,17 @@ def run(args: argparse.Namespace) -> Path:
                 pairs = read_pairs_csv(path)
                 if not pairs:
                     raise ValueError(f"{path}: danh sách cặp rỗng.")
-                write_scores(bundle, db, root, pairs, writer)
-                metadata["datasets"][db] = {
+                fallback_pair_ids = write_scores(bundle, db, root, pairs, writer)
+                dataset_meta = {
                     **count_pairs(pairs), "pairs_sha256": hashlib.sha256(path.read_bytes()).hexdigest()
                 }
-                print(f"{db}: {len(pairs)} cặp.")
+                if bundle.name == "AKAZE":
+                    dataset_meta["fallback_score"] = AKAZE_FALLBACK_SCORE
+                    dataset_meta["fallback_count"] = len(fallback_pair_ids)
+                    dataset_meta["fallback_pair_ids"] = fallback_pair_ids
+                metadata["datasets"][db] = dataset_meta
+                note = f" (fallback {len(fallback_pair_ids)} cặp)" if fallback_pair_ids else ""
+                print(f"{db}: {len(pairs)} cặp{note}.")
         metadata["elapsed_seconds"] = time.perf_counter() - start
         (staging / "run.json").write_text(
             json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
