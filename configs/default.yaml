@@ -20,7 +20,7 @@ models:
     config: third_party/JIPNet/ckpts/JIPNet/config.yaml
 
 # Các mục dưới đây do thành viên phụ trách bổ sung (xem README, mục Phân công).
-# eval:        Kiên: định dạng scores.csv, các mức FAR báo cáo
+# run_eval: scores.csv gồm db,pair_id,label,score. TAR tại FAR=0.001 do src.metrics tính.
 protocol:
   seed: 7                          # khởi tạo bộ sinh số ngẫu nhiên khi chia nhóm và ghép cặp
   val_ratio: 0.3                   # tỉ lệ ngón dùng để chọn ngưỡng trên dữ liệu thô

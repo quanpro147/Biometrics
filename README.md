@@ -112,18 +112,46 @@ Random seed: **7** (theo `configs/default.yaml`, cùng giá trị với mã gố
 python scripts/check_env.py
 
 # Chạy thử mã gốc trên 4 cặp mẫu của tác giả (cần tự đặt ảnh mẫu vào third_party/JIPNet/examples/data/)
-cd third_party/JIPNet && python inference.py
+(cd third_party/JIPNet && python inference.py)
 ```
 
-TODO (Kiên): lệnh đánh giá `src/run_eval.py`. TODO (Vinh): lệnh demo `demo/demo.py`.
+### 5.1 Xuất điểm so khớp
+
+Từ **gốc kho mã**, sau khi chuẩn bị ảnh và checkpoint ở mục 4, chạy:
+
+```bash
+# Kiểm tra nhanh đường dẫn và mô hình (sau khi tải bản --sample).
+python -m src.pairs --db DB1A --sample --check-size
+python -m src.run_eval --model JIPNet --db DB1A --sample --device cpu
+
+# Hai bộ đầy đủ, một lần nạp mô hình. Dùng --device cpu nếu cần.
+python -m src.pairs --db DB1A DB3A --check-size
+python -m src.run_eval --model JIPNet --db DB1A DB3A --device cuda:0
+python -m src.run_eval --model AKAZE --db DB1A DB3A
+```
+
+- `--model` nhận `JIPNet`, `PFVNet`, `DeepPrint`, `DesNet`, `AFRNet` hoặc `AKAZE`. Cần trọng số theo bảng ở `docs/code_mapping.md`. AKAZE chạy CPU và không cần checkpoint. Mỗi lần đánh giá dùng một phương pháp, mỗi lượt suy luận nhận một cặp ảnh xám 160 × 160 đã cắt sẵn. CSV ảnh thô có cấu trúc riêng.
+- `--config` mặc định là `configs/default.yaml`. `--data-dir` trỏ đến thư mục chứa `pairs/` và các thư mục ảnh. Dùng cùng giá trị với `src.pairs`. `--sample` chọn hậu tố `_sample1`. Seed 7 đọc từ cấu hình, áp dụng trước khi nạp mô hình. Các phiên bản thư viện hoặc thiết bị khác nhau có thể cho sai khác.
+- Mặc định ghi vào `results/<model>/<thời điểm UTC>/raw/`. Có thể chọn thư mục mới bằng `--out-dir`. Giữ điểm theo cặp trong vùng `raw/` đã được Git bỏ qua. `scores.csv` chứa `db,pair_id,label,score`, với nhãn 1 là cùng ngón, 0 là khác ngón. `score` giữ độ chính xác gốc, điểm cao hơn ủng hộ cùng ngón. `run.json` ghi tham số, môi trường, thời gian, số cặp và SHA-256 của cấu hình và danh sách cặp.
+- Mã dừng khi thiếu dữ liệu, nhãn lỗi, trùng mã trong cùng bộ hoặc điểm không hợp lệ. Nếu AKAZE thiếu đặc trưng hoặc đối sánh, ghi nhận cặp báo lỗi và thống nhất cách xử lý trước khi so sánh. Chỉ xuất thư mục kết quả khi đã xử lý đủ cặp.
+- Bước này xuất điểm cho phần độ đo của Khoa. Chọn ngưỡng ACC ở DB còn lại theo `data/pairs/protocol.json`, giữ riêng kết quả mẫu. Xem [đối chiếu và giao thức](docs/code_mapping.md#5-hàm-mất-mát-so-khớp-và-đánh-giá-kiên).
+
+Kiểm thử bằng ảnh tổng hợp, không cần tải dữ liệu hay trọng số:
+
+```bash
+python -m pytest tests/test_run_eval.py -q
+```
+
+TODO (Vinh): lệnh demo `demo/demo.py`.
 
 ## 6. Trạng thái hiện tại
 
 - [x] Khung repo, mã gốc trong `third_party/`, `requirements.txt`, `.gitignore`
 - [ ] Chạy thử `inference.py` với trọng số pretrained (chưa kiểm chứng môi trường trong `requirements.txt`)
 - [ ] Script tải dữ liệu và chia tập
-- [ ] Bảng đối chiếu mã ↔ bài báo (`docs/code_mapping.md`)
-- [ ] Khung đánh giá, demo và kế hoạch thí nghiệm
+- [x] Bảng đối chiếu mã ↔ bài báo (`docs/code_mapping.md`)
+- [x] Khung xuất điểm so khớp và kiểm thử trên dữ liệu giả
+- [ ] Demo và kế hoạch thí nghiệm
 
 TODO (Vinh): cập nhật mục này theo kế hoạch đến cuối kỳ.
 
