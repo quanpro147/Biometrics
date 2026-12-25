@@ -127,14 +127,14 @@ def pose_error(pred: np.ndarray, true: np.ndarray) -> dict:
 def pose_inconsistency(pose_ab: np.ndarray, pose_ba: np.ndarray) -> dict:
     """Độ bất định tư thế của I1: H(A→B) ghép với H(B→A) lệch khỏi phép đồng nhất bao nhiêu.
 
-    Giả sử tư thế là phép cứng x' = R(θ) x + t quanh tâm ảnh. Ghép hai chiều cho góc
-    θ_ab + θ_ba và độ dịch R(θ_ab) t_ba + t_ab; cả hai bằng 0 nếu hai tư thế nghịch đảo nhau.
-    Sai lệch góc không phụ thuộc quy ước; quy ước dấu của độ dịch cần kiểm chứng cùng E2.
+    Tư thế theo quy ước của pose_from_info (reverse_info của tác giả): trục y hướng xuống, góc
+    ngược dấu với phép quay của độ dịch. Ghép hai chiều cho góc θ_ab + θ_ba và độ dịch
+    R(-θ_ab) t_ba + t_ab; cả hai bằng 0 nếu hai tư thế nghịch đảo nhau.
     """
     a_ab = np.arctan2(pose_ab[1], pose_ab[0])
     a_ba = np.arctan2(pose_ba[1], pose_ba[0])
     d_angle = (np.degrees(a_ab + a_ba) + 180.0) % 360.0 - 180.0
-    rot_ab = np.array([[np.cos(a_ab), -np.sin(a_ab)], [np.sin(a_ab), np.cos(a_ab)]])
+    rot_ab = np.array([[np.cos(a_ab), np.sin(a_ab)], [-np.sin(a_ab), np.cos(a_ab)]])  # R(-θ_ab)
     d_shift = rot_ab @ np.asarray(pose_ba[2:4]) + np.asarray(pose_ab[2:4])
     return {"rotation_deg": float(abs(d_angle)), "translation_px": float(np.hypot(*d_shift))}
 
