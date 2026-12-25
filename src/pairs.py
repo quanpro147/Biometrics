@@ -3,7 +3,7 @@
 Hai nguồn dữ liệu được hỗ trợ:
   * ảnh cắt sẵn của tác giả (img/ và info/): nhãn lấy từ info, vì info không có
     mã ngón nên ngưỡng được chọn chéo giữa hai cơ sở dữ liệu;
-  * ảnh thô đặt tên {ngón}_{lần lấy} (FVC2006, ...): chia theo ngón để hai tập
+  * ảnh thô đặt tên {ngón}_{lần lấy} (FVC2002 DB2_A, ...): chia theo ngón để hai tập
     validation và test không chung đối tượng.
 """
 
@@ -303,7 +303,7 @@ def load_config(path: str | Path = REPO_ROOT / "configs" / "default.yaml") -> Pr
 
 
 def raw_dataset_name(raw_dir: Path, data_dir: Path) -> str:
-    """Đặt tên theo đường dẫn trong data_dir: FVC2006/DB2_A thành FVC2006_DB2_A."""
+    """Đặt tên theo đường dẫn trong data_dir: FVC2002/DB2_A thành FVC2002_DB2_A."""
     raw_dir, data_dir = raw_dir.resolve(), data_dir.resolve()
     if raw_dir != data_dir and raw_dir.is_relative_to(data_dir):
         return "_".join(raw_dir.relative_to(data_dir).parts)

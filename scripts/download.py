@@ -40,11 +40,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CKPT_DIR = REPO_ROOT / "third_party/JIPNet/ckpts"
 # Bản đầy đủ: số cặp lý thuyết theo bài báo. Bản mẫu: số cặp trong tệp tác giả công bố.
 EXPECTED_PAIRS = {False: 11200, True: 4000}
-MANUAL_GUIDE = """FVC2006 (BiDA Lab, UAM)
-https://bidalab.eps.uam.es/listdatabases?id=FVC2006
-Tải thỏa thuận giấy phép, ký và gửi bản quét qua email cho đơn vị quản lý.
-Sau khi được duyệt, nhận tên đăng nhập, mật khẩu và khung giờ tải.
-Đặt dữ liệu vào data/FVC2006/DB2_A/ hoặc theo cấu trúc nhận được.
+MANUAL_GUIDE = """FVC2002 bản đầy đủ (dùng DB2_A cho E7)
+http://bias.csr.unibo.it/fvc2002/download.asp
+Trang trên dẫn tới tài liệu bổ sung chương 4 của Handbook of Fingerprint Recognition
+(ấn bản 3, Springer), một tệp zip gồm FVC2000, FVC2002 và FVC2004.
+Chép ảnh trong FVC2002/Dbs/Db2_a của tệp zip vào data/FVC2002/DB2_A/.
 
 NIST Special Database 302 (N2N)
 https://www.nist.gov/itl/iad/btg/nist-special-database-302

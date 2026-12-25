@@ -1,6 +1,6 @@
 # E7 - Cross-dataset: cảm biến và quần thể khác với dữ liệu huấn luyện.
-# Cần FVC2006 DB2_A (đăng ký với BiDA Lab). Nếu chưa có, thay bằng FVC2004 DB1_A
-# (tài liệu bổ sung của Handbook) theo phương án dự phòng trong docs/plan.md.
+# Dùng FVC2002 DB2_A (tài liệu bổ sung chương 4 của Handbook, README mục 4), bộ không có
+# trong tập huấn luyện của tác giả. Nếu không lấy được thì bỏ E7 (docs/plan.md, mục 5).
 id: E7
 type: cross_dataset
 status: planned
@@ -12,8 +12,9 @@ question: >
 models: [JIPNet, PFVNet]
 
 data:
-  raw_dir: data/FVC2006/DB2_A
-  fallback_raw_dir: data/FVC2004/DB1_A
+  raw_dir: data/FVC2002/DB2_A
+  source_dpi: 569      # đưa về 500 dpi trước khi cắt mảnh
+  target_dpi: 500
   split:                 # src/pairs.py --fvc-raw: chia theo ngón, không trùng ngón
     val_ratio: 0.3
     seed: 7
@@ -33,9 +34,9 @@ metrics: [eer, tar_at_far, auc, acc]
 far_levels: [1.0e-2, 1.0e-3]
 plots: [roc, det]
 
-output_dir: results/E7_cross_dataset_fvc2006/
+output_dir: results/E7_cross_dataset_fvc2002_db2/
 
 expected: >
-  Hiệu năng thấp hơn rõ so với FVC2002 vì mảnh giữa ảnh không bảo đảm vùng chồng lấn tối
+  Hiệu năng thấp hơn E1 vì mảnh giữa ảnh không bảo đảm vùng chồng lấn tối
   thiểu 100 pixel như cách tác giả sinh cặp. Kết quả đọc như cận dưới; cần báo cáo kèm
   phân bố chồng lấn ước lượng nếu tính được.
