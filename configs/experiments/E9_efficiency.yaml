@@ -1,0 +1,45 @@
+# E9 - Hiệu quả tính toán và nén mô hình (đề xuất thứ hai, mục 5.2 báo cáo Seminar 1).
+# Seminar 1 (mục 5.1) ghi nhận bài báo chỉ đo trên RTX 3090, chưa phản ánh thiết bị nhỏ.
+# Ở đây đo trên T4 và CPU của Colab; không có điện thoại nên không đo năng lượng.
+id: E9
+type: hyperparameter
+status: planned
+owner: [Kiên]
+question: >
+  JIPNet tốn bao nhiêu tham số, bộ nhớ và thời gian cho một cặp trên GPU T4 và CPU, và khi
+  chạy fp16 hoặc lượng tử hóa int8 (dynamic quantization các lớp Linear) thì EER,
+  TAR@FAR=1e-3 giảm bao nhiêu?
+
+models: [JIPNet, PFVNet]
+
+data:
+  databases: [DB1A]
+  pairs_dir: data/pairs/
+  sample: true           # đo độ chính xác trên bản mẫu 4 000 cặp là đủ để thấy mức giảm
+
+input:
+  patch_size: 160
+  order: as_is
+  perturbation: null
+
+variants:
+  - {name: fp32_gpu, device: cuda:0, precision: fp32}
+  - {name: fp16_gpu, device: cuda:0, precision: fp16}
+  - {name: fp32_cpu, device: cpu, precision: fp32}
+  - {name: int8_cpu, device: cpu, precision: int8_dynamic}
+
+timing:
+  batch_sizes: [1, 32]
+  warmup: 10
+  repeats: 100
+
+metrics: [n_params, peak_memory_mb, latency_ms_per_pair, eer, tar_at_far]
+far_levels: [1.0e-3]
+
+output_dir: results/E9_efficiency/
+
+expected: >
+  Số tham số khoảng 25,7 triệu như bài báo (PFVNet 57,8 triệu). fp16 gần như không đổi độ
+  chính xác (linear attention đã chia cho độ dài chuỗi để tránh tràn số fp16). int8 dynamic
+  có thể giảm độ chính xác nhẹ và chỉ tăng tốc phần Linear. Cắt tỉa và chưng cất tri thức cần
+  huấn luyện lại nên nằm ngoài phạm vi đồ án.

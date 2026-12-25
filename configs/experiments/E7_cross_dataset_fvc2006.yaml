@@ -1,0 +1,41 @@
+# E7 - Cross-dataset: cảm biến và quần thể khác với dữ liệu huấn luyện.
+# Cần FVC2006 DB2_A (đăng ký với BiDA Lab). Nếu chưa có, thay bằng FVC2004 DB1_A
+# (tài liệu bổ sung của Handbook) theo phương án dự phòng trong docs/plan.md.
+id: E7
+type: cross_dataset
+status: planned
+owner: [Khoa]
+question: >
+  Trên dữ liệu thô của cảm biến khác, khi mảnh 160 × 160 được cắt không qua căn chỉnh
+  VeriFinger, JIPNet còn giữ được ưu thế so với PFVNet không?
+
+models: [JIPNet, PFVNet]
+
+data:
+  raw_dir: data/FVC2006/DB2_A
+  fallback_raw_dir: data/FVC2004/DB1_A
+  split:                 # src/pairs.py --fvc-raw: chia theo ngón, không trùng ngón
+    val_ratio: 0.3
+    seed: 7
+  patch:
+    method: center       # mảnh giữa ảnh; overlap không được kiểm soát như bản của tác giả
+    size: 160
+
+input:
+  patch_size: 160
+  order: as_is
+  perturbation: null
+
+threshold:
+  mode: val_split        # chọn ngưỡng trên phần validation (30% ngón), báo cáo trên test
+
+metrics: [eer, tar_at_far, auc, acc]
+far_levels: [1.0e-2, 1.0e-3]
+plots: [roc, det]
+
+output_dir: results/E7_cross_dataset_fvc2006/
+
+expected: >
+  Hiệu năng thấp hơn rõ so với FVC2002 vì mảnh giữa ảnh không bảo đảm vùng chồng lấn tối
+  thiểu 100 pixel như cách tác giả sinh cặp. Kết quả đọc như cận dưới; cần báo cáo kèm
+  phân bố chồng lấn ước lượng nếu tính được.

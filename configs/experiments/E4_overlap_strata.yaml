@@ -1,0 +1,38 @@
+# E4 - Kiểm chứng hạn chế 2: hiệu năng phụ thuộc mức chồng lấn và độ lệch tư thế.
+id: E4
+type: limitation
+status: planned
+owner: [Khoa]
+question: >
+  TAR của JIPNet và PFVNet thay đổi thế nào theo khoảng cách tâm và góc lệch giữa hai mảnh
+  của cặp genuine?
+
+models: [JIPNet, PFVNet]
+
+data:
+  databases: [DB1A, DB3A]
+  pairs_dir: data/pairs/
+  sample: false
+
+input:
+  patch_size: 160
+  order: as_is
+  perturbation: null
+
+strata:
+  # Tính từ (row, col, theta) của hai mảnh trong CSV của src/pairs.py.
+  # Diện tích chồng lấn của hai hình vuông 160 × 160 xấp xỉ bằng đa giác giao.
+  overlap_ratio_bins: [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+  rotation_deg_bins: [0, 30, 60, 90, 180]
+  threshold_from: E1     # dùng ngưỡng FAR=1e-3 toàn tập, chỉ chia tầng cặp genuine
+  min_pairs_per_bin: 50  # tầng ít cặp hơn thì gộp với tầng bên cạnh
+
+metrics: [tar_per_bin, n_pairs_per_bin]
+plots: [tar_vs_overlap, tar_vs_rotation]
+
+output_dir: results/E4_overlap_strata/
+
+expected: >
+  TAR giảm khi tỉ lệ chồng lấn dưới khoảng 0,3; JIPNet giảm chậm hơn PFVNet vì không tách
+  bước căn chỉnh. Góc lệch lớn ảnh hưởng ít hơn chồng lấn vì dữ liệu huấn luyện có góc xoay
+  trong [-180, 180].

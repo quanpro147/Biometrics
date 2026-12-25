@@ -1,0 +1,36 @@
+# E5 - Siêu tham số đầu vào: kích thước cảm biến nhỏ hơn.
+# Trọng số công bố chỉ có input_size 160, nên mô phỏng ảnh nhỏ bằng cách giữ phần giữa
+# k × k rồi đệm 0 về 160 × 160 (sau khi đảo cường độ, nền và phần đệm đều bằng 0).
+id: E5
+type: hyperparameter
+status: planned
+owner: [Vinh]
+question: >
+  Khi diện tích ảnh giảm (128 × 128, 96 × 96), EER và TAR@FAR=1e-3 của JIPNet giảm bao
+  nhiêu, và xu hướng có giống Table V của bài báo (mô hình huấn luyện riêng cho từng cỡ)?
+
+models: [JIPNet]
+
+data:
+  databases: [DB1A, DB3A]
+  pairs_dir: data/pairs/
+  sample: false
+
+input:
+  patch_size: 160        # kích thước đưa vào mạng không đổi
+  order: as_is
+  perturbation:
+    type: center_crop_pad
+    crop_sizes: [160, 128, 96]
+    apply_to: both       # cắt cả hai ảnh, giống cảm biến nhỏ ở cả hai lần lấy mẫu
+
+metrics: [eer, tar_at_far, auc]
+far_levels: [1.0e-3]
+plots: [metric_vs_crop]
+
+output_dir: results/E5_patch_size/
+
+expected: >
+  Hiệu năng giảm dần theo kích thước. Mức giảm nhiều hơn bài báo vì bài báo huấn luyện lại
+  cho 128 và 96, còn ở đây mạng chưa từng thấy vùng đệm lớn. Kết quả chỉ dùng để nói về độ
+  bền của trọng số 160, không so trực tiếp với cột 128 / 96 của bài báo.

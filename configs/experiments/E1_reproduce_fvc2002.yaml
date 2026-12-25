@@ -1,0 +1,54 @@
+# E1 - Tái lập Table V của bài báo (cột FVC2002 DB1_A và DB3_A, ảnh 160 × 160).
+id: E1
+type: reproduction
+status: planned
+owner: [Kiên, Hiếu]
+question: >
+  Trọng số pretrained của tác giả có đạt EER và TAR@FAR=1e-3 như Table V trên
+  FVC2002 DB1_A, DB3_A không, và thứ hạng JIPNet so với các baseline có giữ nguyên không?
+
+models: [JIPNet, PFVNet, DeepPrint, DesNet, AFRNet, AKAZE]
+
+data:
+  databases: [DB1A, DB3A]
+  pairs_dir: data/pairs/
+  sample: false
+
+input:
+  patch_size: 160
+  order: as_is
+  perturbation: null
+
+threshold:
+  mode: cross_database   # chọn ngưỡng EER trên DB3A rồi áp cho DB1A, và ngược lại
+  criterion: eer         # chỉ dùng cho ACC; EER, AUC, TAR@FAR không cần ngưỡng cố định
+
+metrics: [eer, tar_at_far, auc, acc]
+far_levels: [1.0e-2, 1.0e-3]
+plots: [roc, det, score_hist]
+
+output_dir: results/E1_reproduce_fvc2002/
+
+paper_reference:         # Table V của bài báo, patch 160 × 160 (chép lại ở Bảng 2 báo cáo Seminar 1)
+  # VeriFinger không có trong danh sách vì nhóm không có giấy phép.
+  DB1A:
+    AKAZE:     {acc: 0.82, auc: 0.86, tar_at_far_1e-3: 0.56, eer: 0.22}
+    DeepPrint: {acc: 0.84, auc: 0.92, tar_at_far_1e-3: 0.32, eer: 0.16}
+    DesNet:    {acc: 0.79, auc: 0.87, tar_at_far_1e-3: 0.16, eer: 0.21}
+    AFRNet:    {acc: 0.71, auc: 0.77, tar_at_far_1e-3: 0.03, eer: 0.29}
+    PFVNet:    {acc: 0.90, auc: 0.96, tar_at_far_1e-3: 0.61, eer: 0.10}
+    JIPNet:    {acc: 0.99, auc: 0.99, tar_at_far_1e-3: 0.93, eer: 0.01}
+  DB3A:
+    AKAZE:     {acc: 0.73, auc: 0.77, tar_at_far_1e-3: 0.36, eer: 0.31}
+    DeepPrint: {acc: 0.81, auc: 0.89, tar_at_far_1e-3: 0.16, eer: 0.19}
+    DesNet:    {acc: 0.76, auc: 0.84, tar_at_far_1e-3: 0.08, eer: 0.25}
+    AFRNet:    {acc: 0.65, auc: 0.70, tar_at_far_1e-3: 0.01, eer: 0.35}
+    PFVNet:    {acc: 0.90, auc: 0.96, tar_at_far_1e-3: 0.39, eer: 0.11}
+    JIPNet:    {acc: 0.97, auc: 0.99, tar_at_far_1e-3: 0.67, eer: 0.03}
+
+expected: >
+  JIPNet có EER thấp nhất và TAR@FAR=1e-3 cao nhất trên cả hai tập (DB1A: 0,01 / 0,93;
+  DB3A: 0,03 / 0,67), thứ hạng các baseline giống Table V. Số tuyệt đối có thể
+  lệch nhẹ vì bản cặp công bố có 11 026 / 10 942 cặp thay vì 11 200, và môi trường
+  PyTorch khác bản của tác giả. Với khoảng 5 500 cặp impostor, FAR=1e-3 chỉ ứng với
+  5-6 cặp nên chênh lệch nhỏ ở TAR@FAR=1e-3 cần đọc cùng khoảng tin cậy của E8.
