@@ -4,8 +4,8 @@ Phụ trách: Vinh. Tài liệu này là bản chi tiết của mục *Kế ho�
 Seminar 2; cấu hình từng thí nghiệm nằm trong `configs/experiments/`, kịch bản video trong
 `demo/SCRIPT.md`.
 
-**Mốc thời gian:** 4 giai đoạn, từ 28/12/2026 đến hạn nộp đồ án 15/01/2027; giai đoạn 4 luôn
-dành cho tổng hợp.
+**Mốc thời gian:** 4 giai đoạn, từ 28/12/2026 đến ngày nhóm nộp 10/01/2027, sớm 5 ngày so với hạn
+chính thức 15/01/2027 để dự phòng; giai đoạn 4 luôn dành cho tổng hợp.
 
 ## 1. Hạn chế cần kiểm chứng và hướng cải tiến
 
@@ -89,28 +89,29 @@ Chi tiết từng cảnh, lời thoại, thời lượng: [`demo/SCRIPT.md`](../
 
 | Giai đoạn | Công việc | Phụ trách |
 |---|---|---|
-| **1** (28/12 – 01/01) | `src/run_eval.py` đọc cấu hình E*.yaml, ghi `scores.csv` | Kiên |
+| **1** (28/12 – 30/12) | `src/run_eval.py` đọc cấu hình E*.yaml, ghi `scores.csv` | Kiên |
 | | `src/metrics.py`, `src/plots.py` (EER, FMR/FNMR, TAR@FAR, ROC/DET) + kiểm thử | Khoa |
 | | Chạy thử JIPNet và từng baseline trên bản mẫu 4 000 cặp; sửa lỗi tương thích PyTorch 2.14 | Hiếu |
 | | `demo/demo.py` chạy được trên Colab; kiểm tra quy ước dấu tư thế bằng ảnh chồng (tiền đề E2) | Vinh |
 | | Tải FVC2002 bản đầy đủ (DB2_A cho E7); sao lưu trọng số và dữ liệu vào Drive riêng của nhóm | Quân |
-| **2** (02/01 – 06/01) | E1 đầy đủ (JIPNet + 5 baseline), E8 | Kiên, Hiếu, Vinh |
+| **2** (31/12 – 03/01) | E1 đầy đủ (JIPNet + 5 baseline), E8 | Kiên, Hiếu, Vinh |
 | | E2, E3 | Kiên, Vinh |
 | | E4 (tính tỉ lệ chồng lấn từ tư thế trong CSV) | Khoa |
 | | Khung `src/improvements/symmetric.py` (I1) | Quân |
-| **3** (07/01 – 11/01) | E5 | Vinh |
+| **3** (04/01 – 06/01) | E5 | Vinh |
 | | E6 | Hiếu |
 | | E7 | Khoa |
 | | I1 + ablation, chọn τ và ngưỡng quét lại chéo cơ sở dữ liệu | Quân, Vinh |
 | | E9 (nếu còn thời gian) | Kiên |
 | | Quay bản nháp video demo | Vinh |
-| **4** (12/01 – 15/01) | Viết báo cáo cuối kỳ: mỗi người viết phần thí nghiệm mình chạy | Cả nhóm |
+| **4** (07/01 – 10/01) | Viết báo cáo cuối kỳ: mỗi người viết phần thí nghiệm mình chạy | Cả nhóm |
 | | Tổng hợp báo cáo, kiểm tra số liệu khớp `results/` | Quân |
 | | Dựng video final, cập nhật README (lệnh chạy, trạng thái), gắn tag phát hành | Vinh |
 
 Mốc kiểm tra: cuối giai đoạn 1 có `scores.csv` của JIPNet trên bản mẫu; cuối giai đoạn 2 có bảng
-E1 đầy đủ (điều kiện tối thiểu để nộp); cuối giai đoạn 3 khóa số liệu, sau đó chỉ sửa lỗi; nộp đồ
-án ngày 15/01/2027.
+E1 đầy đủ (điều kiện tối thiểu để nộp); cuối giai đoạn 3 khóa số liệu, sau đó chỉ sửa lỗi; 08/01
+xong bản viết của từng người; 09/01 xong báo cáo ghép và video; nộp đồ án ngày 10/01/2027 (hạn chính
+thức 15/01/2027).
 
 ## 5. Rủi ro và phương án dự phòng
 
