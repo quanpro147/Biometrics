@@ -49,6 +49,55 @@ def test_akaze_rejects_blank_input():
         run_eval.score_pair(net, blank, blank)
 
 
+def test_akaze_fallback_writes_all_pairs(tmp_path, monkeypatch):
+    (tmp_path / "pairs").mkdir()
+    name = read_yaml(DEFAULT_CONFIG_PATH)["protocol"]["databases"]["DB1A"]
+    folder = tmp_path / name / "img"
+    folder.mkdir(parents=True)
+    blank = np.zeros((160, 160), dtype=np.uint8)
+    for filename in ("a.png", "b.png"):
+        cv2.imencode(".png", blank)[1].tofile(folder / filename)
+    pose = (0., 0., 0.)
+    records = [
+        pairs.PatchPair(0, "img/a.png", "img/b.png", 1, pose, pose),
+        pairs.PatchPair(1, "img/a.png", "img/b.png", 0, pose, pose),
+    ]
+    pairs.write_pairs_csv(records, tmp_path / "pairs" / f"{name}.csv")
+
+    real_score_pair = run_eval.score_pair
+    calls = 0
+
+    def fake_score_pair(bundle, img1, img2):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return -5.25
+        return real_score_pair(bundle, img1, img2)
+
+    monkeypatch.setattr(run_eval, "score_pair", fake_score_pair)
+    out_dir = tmp_path / "raw"
+    code = run_eval.main([
+        "--model", "AKAZE",
+        "--data-dir", str(tmp_path),
+        "--out-dir", str(out_dir),
+        "--db", "DB1A",
+    ])
+    assert code == 0
+
+    with (out_dir / "scores.csv").open(encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert [(r["db"], r["pair_id"], r["label"]) for r in rows] == [
+        ("DB1A", "0", "1"), ("DB1A", "1", "0")
+    ]
+    assert float(rows[0]["score"]) == pytest.approx(-5.25)
+    assert float(rows[1]["score"]) == pytest.approx(run_eval.AKAZE_FALLBACK_SCORE)
+
+    metadata = json.loads((out_dir / "run.json").read_text(encoding="utf-8"))
+    assert metadata["datasets"]["DB1A"]["fallback_score"] == -1000.0
+    assert metadata["datasets"]["DB1A"]["fallback_count"] == 1
+    assert metadata["datasets"]["DB1A"]["fallback_pair_ids"] == [1]
+
+
 @pytest.mark.parametrize("name", ["PFVNet", "DeepPrint", "DesNet", "AFRNet"])
 def test_baseline_scores(name):
     # Dùng phép biến đổi hình học của tác giả và các nhánh giả có đầu ra biết trước.
