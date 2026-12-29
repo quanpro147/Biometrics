@@ -1,0 +1,66 @@
+# X1 - Phần mở rộng Bảng VI của bài báo, không phải cải tiến mới của nhóm: kết hợp điểm của
+# JIPNet, PFVNet và A-KAZE (hợp nhất ở mức điểm). Không huấn luyện lại
+# mạng nào; chỉ học vài trọng số từ điểm đã có. Thiết kế dưới đây đặt trước khi xem kết quả.
+# Bảng VI của bài báo đã thử kết hợp điểm, có cả JIPNet + PFVNet (TAR@FAR=1e-3: 0,95 và 0,73 trên
+# DB1_A, DB3_A). Phần thêm của nhóm: A-KAZE, trọng số học chéo bộ, khoảng tin cậy, bộ kiểm tra ngoài.
+id: X1
+type: ablation
+status: done
+owner: [Quân]
+question: >
+  Kết hợp điểm của ba phương pháp có giảm EER và tăng TAR@FAR=1e-3 so với JIPNet một mình,
+  khi trọng số học trên cơ sở dữ liệu này và kiểm thử trên cơ sở dữ liệu kia không?
+
+data:
+  scores_dir: data/doi_chieu_2026-12-25/   # <tiền tố>_<bộ>.csv, cột pair_id,label,score
+  databases: {DB1A: db1a, DB3A: db3a}      # học trên một bộ, kiểm thử trên bộ còn lại
+  # Kiểm tra ngoài: học trên cả DB1A và DB3A. Ở đây không có điểm PFVNet nên chỉ thử được
+  # JIPNet + A-KAZE. Bỏ FVC2004 DB1 vì nằm trong tập huấn luyện của JIPNet.
+  external: {FVC2002_DB2A: 2002db2, FVC2000_DB2A: 2000db2, FVC2004_DB3A: 2004db3}
+  external_matchers: [jipnet, akaze]
+
+matchers:
+  jipnet: {prefix: jip, transform: logit}
+  pfvnet: {prefix: pfv, transform: logit}
+  # Mã gốc của A-KAZE lỗi khi có dưới 15 cặp điểm khớp: coi là không khớp, lấy điểm thấp nhất tập học.
+  akaze: {prefix: akaze, transform: identity, allow_missing: true}
+
+# Mỗi điểm được chuẩn hóa bằng trung bình, độ lệch chuẩn của tập học.
+fusion:
+  logistic_c: 1.0      # hồi quy logistic, mức điều chuẩn mặc định của scikit-learn, không dò
+  variants:
+    jipnet: {inputs: [jipnet], rule: mean}
+    pfvnet: {inputs: [pfvnet], rule: mean}
+    akaze: {inputs: [akaze], rule: mean}
+    jipnet_pfvnet: {inputs: [jipnet, pfvnet], rule: logistic}
+    jipnet_akaze: {inputs: [jipnet, akaze], rule: logistic}
+    all_logistic: {inputs: [jipnet, pfvnet, akaze], rule: logistic}   # biến thể chính
+    all_mean: {inputs: [jipnet, pfvnet, akaze], rule: mean}           # đối chứng không học
+  baseline: jipnet
+  # Thêm sau khi có kết quả chính, để biết A-KAZE còn góp gì khi đã có PFVNet.
+  added_value: {variant: all_logistic, over: jipnet_pfvnet}
+
+# Coi là cải thiện khi khoảng tin cậy 95% của chênh lệch so với JIPNet không chứa 0 trên cả
+# hai cơ sở dữ liệu.
+metrics: [eer, tar_at_far, far, frr]
+far_levels: [1.0e-2, 1.0e-3]
+
+bootstrap:             # như I1; lấy mẫu lại theo cặp nên khoảng tin cậy lạc quan
+  n_resamples: 1000
+  seed: 7
+
+output_dir: results/X1_score_fusion/
+
+expected: >
+  PFVNet và A-KAZE yếu hơn JIPNet nhiều nhưng dùng đặc trưng khác, nên có thể sửa được một phần
+  lỗi của JIPNet. Chi phí: phải chạy cả ba phương pháp cho mỗi cặp. Nếu không cải thiện thì báo
+  cáo kết quả âm.
+
+result: >
+  Chạy ngày 29/12/2026 trên CPU, số liệu ở results/X1_score_fusion/metrics.json. all_logistic giảm
+  EER từ 0,0276 xuống 0,0205 (DB1A) và từ 0,0490 xuống 0,0389 (DB3A); TAR@FAR=1e-2 tăng 0,03 và
+  0,07; khoảng tin cậy của các chênh lệch này không chứa 0. TAR@FAR=1e-3 tăng 0,08 và 0,13 nhưng
+  trên DB3A khoảng tin cậy còn chứa 0. Phần lớn mức tăng đến từ PFVNet. JIPNet + A-KAZE giảm EER
+  có ý nghĩa ở DB1A, FVC2002 DB2A, FVC2004 DB3A, chưa rõ ở DB3A và FVC2000 DB2A. Trung bình không
+  học (all_mean) kém JIPNet về EER. Ngưỡng không chuyển được giữa hai bộ: ngưỡng FAR 1e-3 lấy từ
+  DB1A cho FAR 0,68% trên DB3A.
