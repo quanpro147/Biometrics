@@ -85,9 +85,11 @@ def test_akaze_fallback_writes_all_pairs(tmp_path, monkeypatch):
     assert code == 0
 
     with (out_dir / "scores.csv").open(encoding="utf-8", newline="") as file:
-        rows = list(csv.DictReader(file))
-    assert [(r["db"], r["pair_id"], r["label"]) for r in rows] == [
-        ("DB1A", "0", "1"), ("DB1A", "1", "0")
+        reader = csv.DictReader(file)
+        assert reader.fieldnames == ["pair_id", "db", "model", "label", "score"]
+        rows = list(reader)
+    assert [(r["db"], r["pair_id"], r["model"], r["label"]) for r in rows] == [
+        ("DB1A", "0", "AKAZE", "1"), ("DB1A", "1", "AKAZE", "0")
     ]
     assert float(rows[0]["score"]) == pytest.approx(-5.25)
     assert float(rows[1]["score"]) == pytest.approx(run_eval.AKAZE_FALLBACK_SCORE)
@@ -152,14 +154,20 @@ def test_cross_database_scores(tmp_path, dataset):
     assert run_eval.main(dataset) == 0
     output = tmp_path / "raw" / "scores.csv"
     with output.open(encoding="utf-8", newline="") as file:
-        rows = list(csv.DictReader(file))
-    assert [(r["db"], r["pair_id"], r["label"]) for r in rows] == [
-        ("DB1A", "0", "0"), ("DB1A", "1", "1"), ("DB3A", "0", "0"), ("DB3A", "1", "1")
+        reader = csv.DictReader(file)
+        assert reader.fieldnames == ["pair_id", "db", "model", "label", "score"]
+        rows = list(reader)
+    assert [(r["db"], r["pair_id"], r["model"], r["label"]) for r in rows] == [
+        ("DB1A", "0", "JIPNet", "0"),
+        ("DB1A", "1", "JIPNet", "1"),
+        ("DB3A", "0", "JIPNet", "0"),
+        ("DB3A", "1", "JIPNet", "1"),
     ]
     assert float(rows[0]["score"]) == pytest.approx(.501234)
     metadata = json.loads((output.parent / "run.json").read_text(encoding="utf-8"))
     assert metadata["datasets"]["DB3A"]["genuine"] == 1
     assert metadata["seed"] == 7
+    assert metadata["models"] == ["JIPNet"]
     assert run_eval.main(dataset) == 1
 
 
@@ -200,3 +208,229 @@ def test_upstream_pose_mask():
     total, terms = criterion(scores, torch.zeros_like(mixed), pred, target)
     assert terms["Lr"] == 0
     assert total.item() == terms["focal"]
+
+
+EXP_DIR = DEFAULT_CONFIG_PATH.parents[1] / "configs" / "experiments"
+
+
+def _make_synthetic_dataset(root, dbs=("DB1A", "DB3A"), sample=False, img1_val=20, img2_val=200):
+    (root / "pairs").mkdir(exist_ok=True)
+    suffix = "_sample1" if sample else ""
+    pose = (0., 0., 0.)
+    for db in dbs:
+        name = read_yaml(DEFAULT_CONFIG_PATH)["protocol"]["databases"][db] + suffix
+        folder = root / name / "img"
+        folder.mkdir(parents=True, exist_ok=True)
+        for filename, value in (("a.png", img1_val), ("b.png", img2_val)):
+            image = np.full((160, 160), value, dtype=np.uint8)
+            cv2.imencode(".png", image)[1].tofile(folder / filename)
+        records = [pairs.PatchPair(i, "img/a.png", "img/b.png", i, pose, pose) for i in (0, 1)]
+        pairs.write_pairs_csv(records, root / "pairs" / f"{name}.csv")
+
+
+def test_exp_e1_multi_model(tmp_path, monkeypatch):
+    _make_synthetic_dataset(tmp_path)
+
+    def fake_load(name, config_path, device):
+        return ModelBundle(name, object(), 160, "cpu")
+
+    monkeypatch.setattr(run_eval, "load_model", fake_load)
+    monkeypatch.setattr(
+        run_eval,
+        "score_pair",
+        lambda bundle, img1, img2: 0.8 if bundle.name == "JIPNet" else 0.4,
+    )
+    out_dir = tmp_path / "e1_out"
+    code = run_eval.main([
+        "--exp", str(EXP_DIR / "E1_reproduce_fvc2002.yaml"),
+        "--model", "JIPNet", "PFVNet",
+        "--data-dir", str(tmp_path),
+        "--out-dir", str(out_dir),
+    ])
+    assert code == 0
+
+    with (out_dir / "scores.csv").open(encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file)
+        assert reader.fieldnames == ["pair_id", "db", "model", "label", "score"]
+        rows = list(reader)
+    assert len(rows) == 8
+    assert {r["model"] for r in rows} == {"JIPNet", "PFVNet"}
+    assert {float(r["score"]) for r in rows if r["model"] == "JIPNet"} == {0.8}
+    assert {float(r["score"]) for r in rows if r["model"] == "PFVNet"} == {0.4}
+
+    meta = json.loads((out_dir / "run.json").read_text(encoding="utf-8"))
+    assert meta["experiment_id"] == "E1"
+    assert meta["experiment_config"] == "configs/experiments/E1_reproduce_fvc2002.yaml"
+    assert len(meta["experiment_config_sha256"]) == 64
+    assert meta["models"] == ["JIPNet", "PFVNet"]
+    assert meta["seed"] == 7
+    assert "variants" not in meta
+
+
+def test_exp_e2_filters_genuine_and_validates_all_labels(tmp_path, monkeypatch):
+    _make_synthetic_dataset(tmp_path)
+    monkeypatch.setattr(run_eval, "load_model", lambda name, *_: ModelBundle(name, object(), 160, "cpu"))
+    monkeypatch.setattr(run_eval, "score_pair", lambda *_: 0.9)
+
+    out_dir = tmp_path / "e2_out"
+    code = run_eval.main([
+        "--exp", str(EXP_DIR / "E2_pose_accuracy.yaml"),
+        "--data-dir", str(tmp_path),
+        "--out-dir", str(out_dir),
+    ])
+    assert code == 0
+    with (out_dir / "scores.csv").open(encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert [(r["db"], r["pair_id"], r["label"]) for r in rows] == [
+        ("DB1A", "1", "1"), ("DB3A", "1", "1")
+    ]
+    meta = json.loads((out_dir / "run.json").read_text(encoding="utf-8"))
+    assert meta["experiment_id"] == "E2"
+    assert meta["labels_filter"] == [1]
+    assert meta["datasets"]["DB1A"]["n_pairs"] == 1
+    assert meta["datasets"]["DB1A"]["n_pairs_total"] == 2
+
+    # Nhãn lỗi trên dòng impostor vẫn phải bị chặn trước khi lọc.
+    from dataclasses import replace
+    csv_path = next((tmp_path / "pairs").glob("*DB3A*.csv"))
+    first, second = pairs.read_pairs_csv(csv_path)
+    pairs.write_pairs_csv([replace(first, label=2), second], csv_path)
+    bad_out = tmp_path / "e2_bad"
+    assert run_eval.main([
+        "--exp", str(EXP_DIR / "E2_pose_accuracy.yaml"),
+        "--data-dir", str(tmp_path),
+        "--out-dir", str(bad_out),
+    ]) == 1
+    assert not bad_out.exists()
+
+
+def test_exp_e3_order_both_variants(tmp_path, monkeypatch):
+    _make_synthetic_dataset(tmp_path, dbs=("DB1A",), img1_val=10, img2_val=210)
+    monkeypatch.setattr(run_eval, "load_model", lambda name, *_: ModelBundle(name, object(), 160, "cpu"))
+    monkeypatch.setattr(
+        run_eval,
+        "score_pair",
+        lambda _bundle, img1, _img2: float(img1[0, 0]) / 255.0,
+    )
+
+    out_dir = tmp_path / "e3_out"
+    code = run_eval.main([
+        "--exp", str(EXP_DIR / "E3_order_symmetry.yaml"),
+        "--db", "DB1A",
+        "--data-dir", str(tmp_path),
+        "--out-dir", str(out_dir),
+    ])
+    assert code == 0
+    with (out_dir / "scores.csv").open(encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file)
+        assert reader.fieldnames == ["pair_id", "db", "model", "label", "score", "variant"]
+        rows = list(reader)
+    assert len(rows) == 4
+    as_is = [float(r["score"]) for r in rows if r["variant"] == "order=as_is"]
+    swapped = [float(r["score"]) for r in rows if r["variant"] == "order=swapped"]
+    assert as_is == pytest.approx([10 / 255.0, 10 / 255.0])
+    assert swapped == pytest.approx([210 / 255.0, 210 / 255.0])
+    meta = json.loads((out_dir / "run.json").read_text(encoding="utf-8"))
+    assert meta["variants"] == ["order=as_is", "order=swapped"]
+
+
+def test_apply_center_crop_pad_uses_white_border():
+    image = np.full((160, 160), 40, dtype=np.uint8)
+    cropped = run_eval.apply_center_crop_pad(image, 96)
+    assert cropped.shape == (160, 160)
+    assert cropped.dtype == np.uint8
+    # Vùng trung tâm 96x96 giữ nguyên giá trị 40.
+    assert np.all(cropped[32:128, 32:128] == 40)
+    # Bốn viền đệm phải bằng 255 (trắng -> 0.0 sau (255 - I) / 255 của JIPNet).
+    assert np.all(cropped[:32, :] == 255)
+    assert np.all(cropped[128:, :] == 255)
+    assert np.all(cropped[:, :32] == 255)
+    assert np.all(cropped[:, 128:] == 255)
+    # crop_size == kích thước gốc giữ nguyên không đổi.
+    assert np.all(run_eval.apply_center_crop_pad(image, 160) == 40)
+
+
+def test_exp_e5_patch_sizes(tmp_path, monkeypatch):
+    _make_synthetic_dataset(tmp_path, dbs=("DB1A",), img1_val=0, img2_val=0)
+    monkeypatch.setattr(run_eval, "load_model", lambda name, *_: ModelBundle(name, object(), 160, "cpu"))
+    # Tỉ lệ pixel vùng không phải viền trắng xấp xỉ (crop / 160)^2.
+    monkeypatch.setattr(
+        run_eval,
+        "score_pair",
+        lambda _bundle, img1, _img2: float(np.mean(img1 == 0)),
+    )
+
+    out_dir = tmp_path / "e5_out"
+    code = run_eval.main([
+        "--exp", str(EXP_DIR / "E5_patch_size.yaml"),
+        "--db", "DB1A",
+        "--data-dir", str(tmp_path),
+        "--out-dir", str(out_dir),
+    ])
+    assert code == 0
+    with (out_dir / "scores.csv").open(encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file)
+        assert reader.fieldnames == ["pair_id", "db", "model", "label", "score", "variant"]
+        rows = list(reader)
+    by_variant = {}
+    for row in rows:
+        by_variant.setdefault(row["variant"], []).append(float(row["score"]))
+    assert list(by_variant) == ["patch=160", "patch=128", "patch=96"]
+    assert by_variant["patch=160"] == pytest.approx([1.0, 1.0])
+    assert by_variant["patch=128"] == pytest.approx([(128 / 160) ** 2] * 2)
+    assert by_variant["patch=96"] == pytest.approx([(96 / 160) ** 2] * 2)
+
+
+def test_cli_sample_override_and_rejects_exp_without_databases(tmp_path, monkeypatch):
+    _make_synthetic_dataset(tmp_path, dbs=("DB1A",), sample=True)
+    monkeypatch.setattr(run_eval, "load_model", lambda name, *_: ModelBundle(name, object(), 160, "cpu"))
+    monkeypatch.setattr(run_eval, "score_pair", lambda *_: 0.5)
+
+    # --sample ghi đè sample: false của E1.
+    out_sample = tmp_path / "sample_override"
+    assert run_eval.main([
+        "--exp", str(EXP_DIR / "E1_reproduce_fvc2002.yaml"),
+        "--model", "JIPNet",
+        "--db", "DB1A",
+        "--sample",
+        "--data-dir", str(tmp_path),
+        "--out-dir", str(out_sample),
+    ]) == 0
+    meta = json.loads((out_sample / "run.json").read_text(encoding="utf-8"))
+    assert meta["sample"] is True
+
+    # --no-sample ghi đè sample: true trong cấu hình.
+    custom_exp = tmp_path / "custom_sample.yaml"
+    custom_exp.write_text(
+        "id: TMP\nmodels: [JIPNet]\ndata:\n  databases: [DB1A]\n  sample: true\n",
+        encoding="utf-8",
+    )
+    out_no_sample = tmp_path / "no_sample_override"
+    assert run_eval.main([
+        "--exp", str(custom_exp),
+        "--no-sample",
+        "--data-dir", str(tmp_path),
+        "--out-dir", str(out_no_sample),
+    ]) == 1  # thiếu DB1A đầy đủ vì --no-sample đã ghi đè sample: true
+
+    # E8 dùng reuse_scores_from, không có data.databases.
+    assert run_eval.main([
+        "--exp", str(EXP_DIR / "E8_threshold_bootstrap.yaml"),
+        "--data-dir", str(tmp_path),
+        "--out-dir", str(tmp_path / "e8_out"),
+    ]) == 1
+
+
+def test_seed_determinism_across_runs(tmp_path, monkeypatch):
+    _make_synthetic_dataset(tmp_path, dbs=("DB1A",))
+    monkeypatch.setattr(run_eval, "load_model", lambda name, *_: ModelBundle(name, object(), 160, "cpu"))
+    monkeypatch.setattr(
+        run_eval,
+        "score_pair",
+        lambda *_: (random.random() + np.random.random() + torch.rand(1).item()) / 3.0,
+    )
+    out1, out2 = tmp_path / "run1", tmp_path / "run2"
+    base = ["--model", "JIPNet", "--db", "DB1A", "--data-dir", str(tmp_path)]
+    assert run_eval.main([*base, "--out-dir", str(out1)]) == 0
+    assert run_eval.main([*base, "--out-dir", str(out2)]) == 0
+    assert (out1 / "scores.csv").read_bytes() == (out2 / "scores.csv").read_bytes()
