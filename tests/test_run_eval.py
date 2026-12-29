@@ -263,18 +263,27 @@ def test_exp_e1_multi_model(tmp_path, monkeypatch):
     assert meta["experiment_config"] == "configs/experiments/E1_reproduce_fvc2002.yaml"
     assert len(meta["experiment_config_sha256"]) == 64
     assert meta["models"] == ["JIPNet", "PFVNet"]
+    assert meta["completed_models"] == ["JIPNet", "PFVNet"]
+    assert meta["status"] == "completed"
+    assert (out_dir / "scores_JIPNet.csv").is_file()
+    assert (out_dir / "scores_PFVNet.csv").is_file()
     assert meta["seed"] == 7
     assert "variants" not in meta
 
 
-def test_exp_e2_filters_genuine_and_validates_all_labels(tmp_path, monkeypatch):
+def test_data_labels_filter_and_validates_all_labels(tmp_path, monkeypatch):
     _make_synthetic_dataset(tmp_path)
     monkeypatch.setattr(run_eval, "load_model", lambda name, *_: ModelBundle(name, object(), 160, "cpu"))
     monkeypatch.setattr(run_eval, "score_pair", lambda *_: 0.9)
 
-    out_dir = tmp_path / "e2_out"
+    labels_exp = tmp_path / "labels_only.yaml"
+    labels_exp.write_text(
+        "id: LABELS_TEST\nmodels: [JIPNet]\ndata:\n  databases: [DB1A, DB3A]\n  labels: [1]\n",
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "labels_out"
     code = run_eval.main([
-        "--exp", str(EXP_DIR / "E2_pose_accuracy.yaml"),
+        "--exp", str(labels_exp),
         "--data-dir", str(tmp_path),
         "--out-dir", str(out_dir),
     ])
@@ -285,7 +294,7 @@ def test_exp_e2_filters_genuine_and_validates_all_labels(tmp_path, monkeypatch):
         ("DB1A", "1", "1"), ("DB3A", "1", "1")
     ]
     meta = json.loads((out_dir / "run.json").read_text(encoding="utf-8"))
-    assert meta["experiment_id"] == "E2"
+    assert meta["experiment_id"] == "LABELS_TEST"
     assert meta["labels_filter"] == [1]
     assert meta["datasets"]["DB1A"]["n_pairs"] == 1
     assert meta["datasets"]["DB1A"]["n_pairs_total"] == 2
@@ -295,13 +304,102 @@ def test_exp_e2_filters_genuine_and_validates_all_labels(tmp_path, monkeypatch):
     csv_path = next((tmp_path / "pairs").glob("*DB3A*.csv"))
     first, second = pairs.read_pairs_csv(csv_path)
     pairs.write_pairs_csv([replace(first, label=2), second], csv_path)
-    bad_out = tmp_path / "e2_bad"
+    bad_out = tmp_path / "labels_bad"
     assert run_eval.main([
-        "--exp", str(EXP_DIR / "E2_pose_accuracy.yaml"),
+        "--exp", str(labels_exp),
         "--data-dir", str(tmp_path),
         "--out-dir", str(bad_out),
     ]) == 1
     assert not bad_out.exists()
+
+
+@pytest.mark.parametrize("filename", [
+    "E2_pose_accuracy.yaml",
+    "E6_noise_robustness.yaml",
+    "E7_cross_dataset_fvc2002_db2.yaml",
+    "E8_threshold_bootstrap.yaml",
+    "E9_efficiency.yaml",
+    "I1_symmetric_score.yaml",
+    "I2_pose_guided_ridge.yaml",
+    "X1_score_fusion.yaml",
+])
+def test_rejects_unsupported_exp_configs(tmp_path, capsys, filename):
+    _make_synthetic_dataset(tmp_path)
+    out_dir = tmp_path / f"out_{filename}"
+    assert run_eval.main([
+        "--exp", str(EXP_DIR / filename),
+        "--data-dir", str(tmp_path),
+        "--out-dir", str(out_dir),
+    ]) == 1
+    assert not out_dir.exists()
+    assert "chưa" in capsys.readouterr().err.lower()
+
+
+def test_preflight_checks_all_model_files_before_running(tmp_path, monkeypatch, capsys):
+    _make_synthetic_dataset(tmp_path, dbs=("DB1A",))
+    ckpt_dir = tmp_path / "ckpts"
+    (ckpt_dir / "JIPNet").mkdir(parents=True)
+    (ckpt_dir / "JIPNet" / "best.pth").write_bytes(b"fake")
+    (ckpt_dir / "JIPNet" / "config.yaml").write_text("model_cfg: {}\n", encoding="utf-8")
+
+    cfg_path = tmp_path / "default.yaml"
+    cfg_data = read_yaml(DEFAULT_CONFIG_PATH)
+    cfg_data["paths"]["ckpt_dir"] = str(ckpt_dir)
+    cfg_data.pop("models", None)
+    import yaml
+    cfg_path.write_text(yaml.safe_dump(cfg_data), encoding="utf-8")
+
+    calls = 0
+
+    def spy_score_pair(*args):
+        nonlocal calls
+        calls += 1
+        return 0.5
+
+    monkeypatch.setattr(run_eval, "score_pair", spy_score_pair)
+    out_dir = tmp_path / "preflight_out"
+    code = run_eval.main([
+        "--model", "JIPNet", "DesNet",
+        "--db", "DB1A",
+        "--config", str(cfg_path),
+        "--data-dir", str(tmp_path),
+        "--out-dir", str(out_dir),
+    ])
+    assert code == 1
+    assert calls == 0
+    assert not out_dir.exists()
+    err = capsys.readouterr().err
+    assert "DesNet" in err
+    assert "alignnet.pth" in err
+
+
+def test_multi_model_preserves_completed_models_on_midrun_failure(tmp_path, monkeypatch, capsys):
+    _make_synthetic_dataset(tmp_path, dbs=("DB1A",))
+
+    def fake_load(name, config_path, device):
+        if name == "DesNet":
+            raise RuntimeError("hỏng khi nạp DesNet")
+        return ModelBundle(name, object(), 160, "cpu")
+
+    monkeypatch.setattr(run_eval, "load_model", fake_load)
+    monkeypatch.setattr(run_eval, "score_pair", lambda *_: 0.77)
+
+    out_dir = tmp_path / "partial_out"
+    code = run_eval.main([
+        "--model", "JIPNet", "DesNet",
+        "--db", "DB1A",
+        "--data-dir", str(tmp_path),
+        "--out-dir", str(out_dir),
+    ])
+    assert code == 1
+    assert "JIPNet" in capsys.readouterr().err
+    assert (out_dir / "scores_JIPNet.csv").is_file()
+    assert not (out_dir / "scores.csv").exists()
+    assert not list(out_dir.glob("*.tmp"))
+    meta = json.loads((out_dir / "run.json").read_text(encoding="utf-8"))
+    assert meta["status"] == "partial"
+    assert meta["completed_models"] == ["JIPNet"]
+    assert meta["per_model_files"] == {"JIPNet": "scores_JIPNet.csv"}
 
 
 def test_exp_e3_order_both_variants(tmp_path, monkeypatch):

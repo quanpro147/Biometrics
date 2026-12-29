@@ -19,14 +19,33 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
-from src.models import DEFAULT_CONFIG_PATH, MODEL_NAMES, REPO_ROOT, ModelBundle, load_model, read_yaml
+from src.models import (
+    ALIGNNET_FILE,
+    CKPT_FILES,
+    DEFAULT_CONFIG_PATH,
+    MODEL_NAMES,
+    REPO_ROOT,
+    RIDGENET_FILE,
+    ModelBundle,
+    load_model,
+    read_yaml,
+)
 from src.pairs import PatchPair, count_pairs, read_pairs_csv
 from src.utils.seed import set_seed
 
 
 AKAZE_FALLBACK_SCORE = -1000.0
+_ORIGINAL_LOAD_MODEL = load_model
 VALID_ORDERS = ("as_is", "swapped", "both")
 VALID_APPLY_TO = ("both", "img1", "img2")
+ALLOWED_EXP_KEYS = frozenset({
+    "id", "type", "status", "owner", "question", "seed",
+    "models", "data", "input", "threshold", "metrics",
+    "far_levels", "plots", "output_dir", "paper_reference",
+    "expected", "analysis", "strata",
+})
+ALLOWED_DATA_KEYS = frozenset({"databases", "pairs_dir", "sample", "labels"})
+ALLOWED_INPUT_KEYS = frozenset({"patch_size", "order", "perturbation"})
 
 
 class AkazeMatchError(ValueError):
@@ -232,6 +251,33 @@ def build_eval_plan(args: argparse.Namespace, cfg: dict[str, Any], started: date
     if not isinstance(exp_data, dict):
         raise ValueError("Khóa data trong cấu hình thí nghiệm phải là ánh xạ.")
 
+    if exp is not None:
+        unsupported_top = sorted(set(exp) - ALLOWED_EXP_KEYS)
+        if unsupported_top:
+            hints = []
+            if "pose" in unsupported_top:
+                hints.append("E2 cần xuất tư thế — dùng lại two_way.csv từ src.experiments.two_way_scores hoặc script riêng")
+            if "variants" in unsupported_top or "timing" in unsupported_top:
+                hints.append("E9 cần script đo độ trễ/bộ nhớ và lượng tử hóa riêng")
+            suffix = f" ({'; '.join(hints)})" if hints else ""
+            raise ValueError(
+                f"{exp_path}: khóa chưa được run_eval hỗ trợ: {', '.join(unsupported_top)}{suffix}."
+            )
+        unsupported_data = sorted(set(exp_data) - ALLOWED_DATA_KEYS)
+        if unsupported_data:
+            raise ValueError(
+                f"{exp_path}: khóa data chưa được run_eval hỗ trợ: {', '.join(unsupported_data)}."
+            )
+        raw_input = exp.get("input")
+        if raw_input is not None:
+            if not isinstance(raw_input, dict):
+                raise ValueError("Khóa input trong cấu hình thí nghiệm phải là ánh xạ.")
+            unsupported_input = sorted(set(raw_input) - ALLOWED_INPUT_KEYS)
+            if unsupported_input:
+                raise ValueError(
+                    f"{exp_path}: khóa input chưa được run_eval hỗ trợ: {', '.join(unsupported_input)}."
+                )
+
     # Danh sách mô hình: CLI ghi đè cấu hình thí nghiệm.
     if args.model is not None:
         models = list(args.model)
@@ -392,6 +438,78 @@ def _display_path(path: Path) -> str:
     return str(path)
 
 
+def check_model_files(models: list[str], config_path: Path) -> None:
+    """Kiểm tra đủ tệp trọng số và cấu hình kiến trúc của mọi mô hình trước khi chạy."""
+    settings = read_yaml(config_path)
+    ckpt_dir = _resolve_repo_path(settings["paths"]["ckpt_dir"])
+    model_entries = settings.get("models") or {}
+    missing: list[str] = []
+
+    for name in models:
+        if name == "AKAZE":
+            continue
+        entry = model_entries.get(name, {}) if isinstance(model_entries, dict) else {}
+        required: list[Path] = [_resolve_repo_path(entry.get("ckpt", ckpt_dir / CKPT_FILES[name]))]
+        if name in ("JIPNet", "PFVNet"):
+            required.append(_resolve_repo_path(entry.get("config", ckpt_dir / name / "config.yaml")))
+        if name != "JIPNet":
+            required.append(ckpt_dir / ALIGNNET_FILE)
+            required.append(ckpt_dir / RIDGENET_FILE)
+        model_missing = [str(p) for p in required if not p.is_file()]
+        if model_missing:
+            missing.append(f"{name}: {', '.join(model_missing)}")
+
+    if missing:
+        raise FileNotFoundError(
+            "Thiếu tệp trọng số/cấu hình trước khi chạy: "
+            + " | ".join(missing)
+            + ". Xem scripts/download.py --what ckpt."
+        )
+
+
+def _write_json_atomic(path: Path, data: dict[str, Any]) -> None:
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    tmp_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp_path.replace(path)
+
+
+def _build_datasets_meta(
+    manifests: dict[str, tuple[Path, Path]],
+    loaded_pairs: dict[str, list[PatchPair]],
+    total_counts: dict[str, int],
+    labels_filter: tuple[int, ...] | None,
+    akaze_fallbacks: dict[str, list[int]],
+) -> dict[str, dict[str, Any]]:
+    datasets_meta: dict[str, dict[str, Any]] = {}
+    for db, (_, path) in manifests.items():
+        dataset_meta: dict[str, Any] = {
+            **count_pairs(loaded_pairs[db]),
+            "pairs_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        }
+        if labels_filter is not None:
+            dataset_meta["n_pairs_total"] = total_counts[db]
+        if db in akaze_fallbacks:
+            fallback_ids = akaze_fallbacks[db]
+            dataset_meta["fallback_score"] = AKAZE_FALLBACK_SCORE
+            dataset_meta["fallback_count"] = len(fallback_ids)
+            dataset_meta["fallback_pair_ids"] = fallback_ids
+        datasets_meta[db] = dataset_meta
+    return datasets_meta
+
+
+def _merge_model_csvs(per_model_files: dict[str, Path], header: list[str], destination: Path) -> None:
+    tmp_path = destination.with_suffix(destination.suffix + ".tmp")
+    with tmp_path.open("w", encoding="utf-8", newline="") as out_stream:
+        writer = csv.writer(out_stream)
+        writer.writerow(header)
+        for csv_path in per_model_files.values():
+            with csv_path.open(encoding="utf-8", newline="") as in_stream:
+                reader = csv.reader(in_stream)
+                next(reader, None)  # bỏ dòng tiêu đề của từng tệp con
+                writer.writerows(reader)
+    tmp_path.replace(destination)
+
+
 def run(args: argparse.Namespace) -> Path:
     cfg = read_yaml(args.config)
     protocol = cfg["protocol"]
@@ -430,6 +548,10 @@ def run(args: argparse.Namespace) -> Path:
         else:
             loaded_pairs[db] = all_pairs
 
+    # Kiểm tra đủ trọng số của mọi mô hình trước khi chạy để tránh mất thời gian vô ích.
+    if load_model is _ORIGINAL_LOAD_MODEL:
+        check_model_files(plan.models, args.config)
+
     has_variants = any(v.name is not None for v in plan.variants)
     header = ["pair_id", "db", "model", "label", "score"]
     if has_variants:
@@ -464,15 +586,15 @@ def run(args: argparse.Namespace) -> Path:
         metadata["labels_filter"] = list(plan.labels_filter)
 
     plan.output_dir.parent.mkdir(parents=True, exist_ok=True)
-    # Chỉ công bố thư mục khi mọi mô hình và mọi cặp đều có điểm hợp lệ.
-    with tempfile.TemporaryDirectory(dir=plan.output_dir.parent) as scratch:
-        staging = Path(scratch) / "raw"
-        staging.mkdir()
-        with (staging / "scores.csv").open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(header)
-            for model_name in plan.models:
-                bundle = load_model(model_name, args.config, args.device)
+    if len(plan.models) == 1:
+        # Một mô hình: chỉ công bố thư mục khi mọi cặp đều có điểm hợp lệ.
+        with tempfile.TemporaryDirectory(dir=plan.output_dir.parent) as scratch:
+            staging = Path(scratch) / "raw"
+            staging.mkdir()
+            with (staging / "scores.csv").open("w", encoding="utf-8", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(header)
+                bundle = load_model(plan.models[0], args.config, args.device)
                 devices[bundle.name] = bundle.device
                 for db, (root, _) in manifests.items():
                     pairs = loaded_pairs[db]
@@ -485,27 +607,72 @@ def run(args: argparse.Namespace) -> Path:
                     note = f" (fallback {len(fallback_pair_ids)} cặp)" if fallback_pair_ids else ""
                     print(f"{bundle.name} / {db}: {len(pairs)} cặp{note}.")
 
-        for db, (_, path) in manifests.items():
-            dataset_meta: dict[str, Any] = {
-                **count_pairs(loaded_pairs[db]),
-                "pairs_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-            }
-            if plan.labels_filter is not None:
-                dataset_meta["n_pairs_total"] = total_counts[db]
-            if db in akaze_fallbacks:
-                fallback_ids = akaze_fallbacks[db]
-                dataset_meta["fallback_score"] = AKAZE_FALLBACK_SCORE
-                dataset_meta["fallback_count"] = len(fallback_ids)
-                dataset_meta["fallback_pair_ids"] = fallback_ids
-            metadata["datasets"][db] = dataset_meta
+            metadata["datasets"] = _build_datasets_meta(
+                manifests, loaded_pairs, total_counts, plan.labels_filter, akaze_fallbacks
+            )
+            metadata["device"] = devices[plan.models[0]]
+            metadata["devices"] = devices
+            metadata["status"] = "completed"
+            metadata["completed_models"] = [plan.models[0]]
+            metadata["elapsed_seconds"] = time.perf_counter() - start
+            (staging / "run.json").write_text(
+                json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+            )
+            staging.rename(plan.output_dir)
+        return plan.output_dir / "scores.csv"
 
-        metadata["device"] = devices[plan.models[0]] if len(plan.models) == 1 else devices
-        metadata["devices"] = devices
-        metadata["elapsed_seconds"] = time.perf_counter() - start
-        (staging / "run.json").write_text(
-            json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
-        staging.rename(plan.output_dir)
+    # Nhiều mô hình: lưu kết quả riêng và cập nhật run.json ngay sau mỗi mô hình
+    # để lỗi ở mô hình sau không làm mất điểm đã chạy xong.
+    plan.output_dir.mkdir()
+    completed_models: list[str] = []
+    per_model_files: dict[str, Path] = {}
+    for model_name in plan.models:
+        model_csv = plan.output_dir / f"scores_{model_name}.csv"
+        tmp_csv = plan.output_dir / f".scores_{model_name}.csv.tmp"
+        try:
+            with tmp_csv.open("w", encoding="utf-8", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(header)
+                bundle = load_model(model_name, args.config, args.device)
+                devices[bundle.name] = bundle.device
+                for db, (root, _) in manifests.items():
+                    pairs = loaded_pairs[db]
+                    fallback_pair_ids = write_scores(
+                        bundle, db, root, pairs, writer,
+                        variants=plan.variants, has_variant_col=has_variants,
+                    )
+                    if bundle.name == "AKAZE":
+                        akaze_fallbacks[db] = fallback_pair_ids
+                    note = f" (fallback {len(fallback_pair_ids)} cặp)" if fallback_pair_ids else ""
+                    print(f"{bundle.name} / {db}: {len(pairs)} cặp{note}.")
+            tmp_csv.replace(model_csv)
+            completed_models.append(model_name)
+            per_model_files[model_name] = model_csv
+            metadata["datasets"] = _build_datasets_meta(
+                manifests, loaded_pairs, total_counts, plan.labels_filter, akaze_fallbacks
+            )
+            metadata["device"] = devices
+            metadata["devices"] = devices
+            metadata["status"] = "partial"
+            metadata["completed_models"] = list(completed_models)
+            metadata["per_model_files"] = {name: path.name for name, path in per_model_files.items()}
+            metadata["elapsed_seconds"] = time.perf_counter() - start
+            _write_json_atomic(plan.output_dir / "run.json", metadata)
+        except Exception as exc:
+            tmp_csv.unlink(missing_ok=True)
+            if not completed_models:
+                plan.output_dir.rmdir()
+                raise
+            saved = ", ".join(completed_models)
+            raise RuntimeError(
+                f"Lỗi ở mô hình {model_name}: {exc}. "
+                f"Đã lưu an toàn kết quả của [{saved}] tại {plan.output_dir}."
+            ) from exc
+
+    _merge_model_csvs(per_model_files, header, plan.output_dir / "scores.csv")
+    metadata["status"] = "completed"
+    metadata["elapsed_seconds"] = time.perf_counter() - start
+    _write_json_atomic(plan.output_dir / "run.json", metadata)
     return plan.output_dir / "scores.csv"
 
 

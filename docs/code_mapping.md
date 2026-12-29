@@ -93,7 +93,7 @@ Với một cặp ảnh, mô hình trả về điểm cùng ngón `p` và bốn 
 `src.pairs` → `read_pairs_csv` → `src.models.load_model` → `src.run_eval.score_pair` → `scores.csv`. Mô hình được nạp một lần cho tất cả cơ sở dữ liệu đã chọn. Xem lệnh ở [README, mục 5](../README.md).
 
 - Điểm cao hơn nghiêng về cùng ngón. JIPNet và PFVNet trả điểm sigmoid. DeepPrint và DesNet dùng cosine, AFRNet kết hợp hai cosine với trọng số 0.2 và 0.8, AKAZE dùng điểm âm từ `matchDes`. Với DeepPrint, nhóm bám theo đầu vào thực tế của [`get_embedding`](../third_party/JIPNet/inference_DeepPrint.py#L160-L188) là ảnh ban đầu đã đệm. Ảnh đã căn chỉnh phục vụ phần hiển thị. DesNet và AFRNet dùng ảnh thứ hai đã căn.
-- Đầu ra chứa `db,pair_id,label,score`. Khóa là `(db,pair_id)`, vì mã số có thể lặp giữa hai bộ. Đối chiếu với CSV gốc theo khóa và nhãn trước khi so sánh phương pháp. Điểm từng cặp chỉ lưu cục bộ.
+- Đầu ra chứa `pair_id,db,model,label,score` (thêm cột `variant` khi có biến thể như đảo thứ tự hoặc cắt cỡ ảnh). Khóa là `(db,pair_id)` trên mỗi cặp `(model,variant)`, vì mã số có thể lặp giữa hai bộ. Đối chiếu với CSV gốc theo khóa và nhãn trước khi so sánh phương pháp. Điểm từng cặp chỉ lưu cục bộ.
 - Phần độ đo do Khoa phụ trách. Với ACC, dùng `folds` của `protocol.json` để chọn ngưỡng trên DB3A rồi giữ nguyên khi đo DB1A, và ngược lại. Tách ngưỡng đó khỏi các điểm trên đường ROC dùng để mô tả EER, AUC và TAR tại FAR mục tiêu. Không làm tròn trước khi quét và xử lý đồng thời các cặp có điểm trùng. Với 5.513 cặp khác ngón (ví dụ DB1_A theo kiểm đếm của nhóm), 5 lần nhận nhầm cho FAR ≈ 0,000907 và 6 lần cho FAR ≈ 0,001088. Điểm thực nghiệm thỏa FAR ≤ 0,001 vì thế có tối đa 5 lần nhận nhầm. Đây là ví dụ tính từ cỡ mẫu.
 
 
