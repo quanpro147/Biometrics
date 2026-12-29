@@ -1,0 +1,82 @@
+# I2 - Cải tiến của nhóm: đối chiếu đường vân theo tư thế JIPNet dự đoán. JIPNet dự đoán tư thế
+# nhưng bỏ đi khi quyết định; ở đây tư thế đó dùng để chồng hai mảnh, tinh chỉnh quanh vị trí dự
+# đoán rồi đo tương quan đường vân, và cộng có trọng số với điểm của mạng. Không huấn luyện mạng.
+#
+# Tham số lấy nguyên từ lần thử đầu ngày 29/12/2026 trên một nửa số cặp của DB1A và DB3A (các cặp
+# có (thứ tự // 2) chẵn), không dò lại. Riêng bước góc đổi từ 4° xuống 2° trước khi chạy đủ cặp:
+# kiểm thử trên ảnh giả cho thấy lệch 2° đã làm tương quan giảm khoảng 40%. Vì ý tưởng hình thành
+# sau khi xem lỗi trên hai bộ này, kết quả trên ba bộ ngoài mới là phép kiểm chứng; tham số không
+# đổi sau khi có kết quả của ba bộ đó.
+id: I2
+type: ablation
+status: done
+owner: [Quân]
+question: >
+  Thêm bằng chứng đo trực tiếp trên ảnh sau khi căn theo tư thế JIPNet có giảm EER và tăng
+  TAR@FAR so với JIPNet một mình không, nhất là ở các cặp chồng lấn ít?
+
+data:
+  poses_from: results/E3_order_symmetry/raw/two_way.csv   # p(A,B) và tư thế, từ I1/E3
+  databases: [DB1A, DB3A]                                 # học trên bộ này, kiểm thử trên bộ kia
+  external: [FVC2002_DB2A, FVC2000_DB2A, FVC2004_DB3A]    # học trên cả DB1A và DB3A
+
+ridge_match:
+  band_sigmas: [1.5, 5.0]       # hiệu hai Gauss (pixel): giữ dải tần của đường vân
+  energy_sigma: 8.0             # cửa sổ chuẩn hóa biên độ cục bộ
+  mask_fraction: 0.25           # vùng vân: biên độ trên 0,25 lần phân vị 95
+  scale: 0.5                    # so ở nửa độ phân giải cho nhanh
+  rotation_window_deg: 24       # tìm quanh góc dự đoán
+  rotation_step_deg: 2
+  shift_window_px: 24           # tìm quanh độ dịch dự đoán, tính theo pixel ảnh gốc
+  min_overlap_px: 1000          # diện tích chồng lấn tối thiểu, pixel ảnh gốc
+
+fusion:                         # như X1: chuẩn hóa và hồi quy logistic trên tập học
+  logistic_c: 1.0
+  baseline: jipnet
+  variants:
+    jipnet: {inputs: [jipnet], rule: mean}
+    ridge: {inputs: [ridge], rule: mean}
+    jipnet_ridge: {inputs: [jipnet, ridge], rule: logistic}               # biến thể chính
+    jipnet_no_refine: {inputs: [jipnet, no_refine], rule: logistic}       # bỏ bước tinh chỉnh
+    jipnet_no_area: {inputs: [jipnet, no_area], rule: logistic}           # điểm không nhân căn diện tích
+  added_value: {variant: jipnet_ridge, over: jipnet_no_refine}
+
+# Bỏ tư thế, tìm mọi góc và mọi vị trí. Chậm khoảng 10 lần nên chỉ chạy trên 1/4 số cặp, và so với
+# hai biến thể kia trên đúng các cặp đó.
+full_search:
+  every: 4
+  variants:
+    jipnet: {inputs: [jipnet], rule: mean}
+    ridge: {inputs: [ridge], rule: mean}
+    full_search: {inputs: [full_search], rule: mean}
+    jipnet_ridge: {inputs: [jipnet, ridge], rule: logistic}
+    jipnet_full_search: {inputs: [jipnet, full_search], rule: logistic}
+  added_value: {variant: jipnet_ridge, over: jipnet_full_search}
+
+# Đặt sau khi có kết quả DB1A, DB3A và trước khi có điểm của bộ ngoài. Hai biến thể được kiểm chứng:
+# jipnet_ridge (có tư thế dẫn hướng, nhanh) và jipnet_full_search (tìm mọi vị trí, chậm hơn khoảng
+# 10 lần). I2 được coi là tổng quát được trên một bộ khi khoảng tin cậy 95% theo ngón của chênh lệch
+# EER giữa jipnet_ridge và JIPNet nằm hẳn dưới 0.
+metrics: [eer, tar_at_far, far, frr]
+far_levels: [1.0e-2, 1.0e-3]
+center_distance_bins_px: [0, 40, 80, 100, 200]   # khoảng cách thật giữa tâm hai mảnh, cặp genuine
+
+bootstrap:
+  n_resamples: 1000   # theo cặp như I1; bộ ngoài có mã ngón nên tính thêm bản lấy mẫu theo ngón
+  seed: 7
+
+output_dir: results/I2_pose_guided_ridge/
+
+expected: >
+  Giảm EER trên cả năm bộ. Lợi ích lớn nhất ở cặp có tâm cách xa nhau. Bỏ tinh chỉnh làm mất phần
+  lớn lợi ích vì tư thế của mạng sai cỡ một chu kỳ vân. Nếu bộ ngoài không cải thiện thì báo cáo
+  là chưa tổng quát được.
+
+result: >
+  Chạy ngày 29/12/2026, số liệu ở results/I2_pose_guided_ridge/metrics.json. EER giảm từ 0,0276
+  xuống 0,0200 (DB1A) và từ 0,0490 xuống 0,0375 (DB3A). Trên bộ ngoài, tiêu chí đặt trước đạt ở hai
+  trong ba bộ: FVC2000 DB2A (0,0295 xuống 0,0233) và FVC2004 DB3A (0,0803 xuống 0,0639); ở FVC2002
+  DB2A EER giảm từ 0,0262 xuống 0,0240 nhưng khoảng tin cậy còn chứa 0. TAR@FAR tăng ở cả ba bộ
+  ngoài. Bỏ tinh chỉnh thì không còn lợi ích. Tìm mọi vị trí, không dùng tư thế, cho EER thấp hơn
+  ở bốn bộ và bằng ở một bộ, chỉ rõ ở DB3A: tư thế giúp nhanh hơn khoảng 10 lần, không giúp chính
+  xác hơn.
