@@ -185,3 +185,27 @@ def test_predict_two_way_rejects_models_without_pose():
     blank = np.zeros((160, 160), np.uint8)
     with pytest.raises(ValueError, match="JIPNet"):
         symmetric.predict_two_way(ModelBundle("PFVNet", None, 160, "cpu"), blank, blank)
+
+
+def test_predict_two_way_accepts_a_batch():
+    def matcher(inputs):
+        first, second = [image.mean(dim=(1, 2, 3)) for image in inputs]
+        zero = torch.zeros_like(first)
+        return first, torch.stack([zero + 1, zero, first - second, zero], dim=1)
+
+    first = np.stack([np.full((160, 160), value, np.uint8) for value in (0, 255, 51)])
+    second = np.stack([np.full((160, 160), value, np.uint8) for value in (255, 0, 102)])
+    bundle = ModelBundle("JIPNet", matcher, 160, "cpu")
+
+    actual = symmetric.predict_two_way(bundle, first, second)
+
+    assert actual.p_ab == pytest.approx([1, 0, 0.8])
+    assert actual.p_ba == pytest.approx([0, 1, 0.6])
+    assert actual.pose_ab[:, 2] == pytest.approx([1, -1, 0.2], abs=1e-6)
+    assert actual.pose_ba[:, 2] == pytest.approx([-1, 1, -0.2], abs=1e-6)
+
+
+def test_predict_two_way_rejects_mismatched_images():
+    bundle = ModelBundle("JIPNet", None, 160, "cpu")
+    with pytest.raises(ValueError, match="cùng kích thước"):
+        symmetric.predict_two_way(bundle, np.zeros((2, 160, 160)), np.zeros((3, 160, 160)))

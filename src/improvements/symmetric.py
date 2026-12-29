@@ -130,21 +130,28 @@ def score_variants(scores: TwoWayScores, tau_rotation_deg: float,
 
 
 def predict_two_way(bundle: ModelBundle, img1: np.ndarray, img2: np.ndarray) -> TwoWayScores:
-    """Chạy JIPNet theo thứ tự (img1, img2) rồi (img2, img1) trên một cặp ảnh xám 8 bit."""
+    """Chạy JIPNet theo thứ tự (img1, img2) rồi (img2, img1).
+
+    Nhận một cặp ảnh xám 8 bit dạng (H, W), hoặc một lô n cặp dạng (n, H, W).
+    """
     import torch
 
     if bundle.name != "JIPNet":
         raise ValueError(f"I1 cần tư thế do JIPNet dự đoán, không dùng được với {bundle.name}.")
+    batches = [np.asarray(img)[None] if np.ndim(img) == 2 else np.asarray(img) for img in (img1, img2)]
+    if batches[0].ndim != 3 or batches[0].shape != batches[1].shape:
+        raise ValueError("Hai ảnh (hoặc hai lô ảnh) phải cùng kích thước.")
+    n = len(batches[0])
     # Tiền xử lý như score_pair trong src/run_eval.py.
     first, second = [
-        (255.0 - torch.as_tensor(img, device=bundle.device, dtype=torch.float32)[None, None]) / 255.0
-        for img in (img1, img2)
+        (255.0 - torch.as_tensor(batch, device=bundle.device, dtype=torch.float32)[:, None]) / 255.0
+        for batch in batches
     ]
     with torch.inference_mode():
         outputs = [bundle.matcher(pair) for pair in ([first, second], [second, first])]
     # Hai nhánh đầu ra gọi squeeze() nên batch 1 mất chiều batch.
     (p_ab, pose_ab), (p_ba, pose_ba) = [
-        (probability.cpu().numpy().reshape(1), pose.cpu().numpy().reshape(1, 4))
+        (probability.cpu().numpy().reshape(n), pose.cpu().numpy().reshape(n, 4))
         for probability, pose in outputs
     ]
     return TwoWayScores(p_ab, p_ba, pose_ab, pose_ba)
