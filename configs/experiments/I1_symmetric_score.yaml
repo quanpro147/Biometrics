@@ -5,8 +5,8 @@
 # Mã đặt trong src/improvements/symmetric.py.
 id: I1
 type: ablation
-status: planned
-owner: [Quân, Vinh]
+status: done
+owner: [Quân]
 question: >
   (a) Gộp p(A,B) và p(B,A), rồi phạt các cặp có tư thế hai chiều không nhất quán, có giảm
   EER và tăng TAR@FAR=1e-3 so với JIPNet gốc không? (b) Nếu cho phép hệ thống yêu cầu quét
@@ -23,8 +23,17 @@ data:
 pose_consistency:
   # d_theta, d_t: sai lệch góc (độ) và độ dịch (pixel) giữa H(A→B) và nghịch đảo của H(B→A).
   # d_t lấy trung bình hai chiều ghép, vì tính một chiều thì vẫn phụ thuộc thứ tự ảnh.
-  tau_rotation_deg: 10       # chọn trên DB3A, kiểm thử trên DB1A và ngược lại
+  # Giá trị mặc định cho demo; ablation chọn lại theo mục tuning.
+  tau_rotation_deg: 10
   tau_translation_px: 10
+
+# Tham số chọn trên DB3A rồi kiểm thử trên DB1A, và ngược lại. Lưới và tiêu chí đặt trước khi
+# có điểm của toàn tập.
+tuning:
+  tau_rotation_deg: [5, 10, 20, 40, 80, 160]
+  tau_translation_px: [5, 10, 20, 40, 80, 160]
+  far_level: 1.0e-2                # chọn τ có TAR lớn nhất ở mức FAR này (1e-3 chỉ có 5 impostor)
+  max_genuine_rescan_rate: 0.05    # trong các giới hạn thỏa mức này, chọn EER nhỏ nhất
 
 variants:
   - name: baseline           # p(A, B) như mã gốc
@@ -39,9 +48,13 @@ variants:
 threshold:
   mode: cross_database
 
-metrics: [eer, tar_at_far, auc, acc, far, frr, rescan_rate]
+metrics: [eer, tar_at_far, far, frr, rescan_rate]
 far_levels: [1.0e-2, 1.0e-3]
-plots: [roc, det, frr_vs_rescan_rate]
+plots: [det, frr_vs_rescan_rate]
+
+bootstrap:                 # như E8; lấy mẫu lại theo cặp nên khoảng tin cậy lạc quan
+  n_resamples: 1000
+  seed: 7
 
 output_dir: results/I1_symmetric_score/
 
@@ -51,3 +64,11 @@ expected: >
   không khớp, giúp TAR ở FAR thấp. Với lựa chọn quét lại, kỳ vọng giảm FRR ở cặp chồng lấn
   nhỏ với tỉ lệ quét lại vài phần trăm. Chi phí: suy luận gấp đôi. Nếu không cải thiện thì
   báo cáo kết quả âm và phân tích lý do.
+
+result: >
+  Chạy ngày 29/12/2026 trên Colab T4, số liệu ở results/I1_symmetric_score/metrics.json.
+  sym_mean và sym_min hết phụ thuộc thứ tự ảnh nhưng không đổi EER (khoảng tin cậy của chênh
+  lệch chứa 0). sym_mean_pose làm EER tăng nhẹ; τ được chọn ở mép trên của lưới (160), tức là
+  gần như không phạt. Quét lại theo tư thế không tốt hơn điểm gốc trên cùng các cặp. Impostor
+  lọt ngưỡng FAR 1e-2 có tư thế hai chiều khớp hơn cả genuine bị từ chối, nên độ lệch tư thế
+  không tách được đúng những cặp khó. Vì vậy I1 chỉ báo cáo là hướng đã thử, cải tiến chính là I2.
