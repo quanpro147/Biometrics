@@ -21,7 +21,13 @@ Các hạn chế dưới đây rút ra từ việc đọc mã (báo cáo Seminar
 | – | **Độ tin cậy thống kê và ngưỡng vận hành.** ~5 500 cặp impostor: FAR = 10⁻³ chỉ ứng với 5–6 cặp. Seminar 1 (mục 4.2) chỉ ra EER tốt hơn không bảo đảm tốt hơn ở mọi ngưỡng (THU Small: JIPNet EER 0,10 < VeriFinger 0,15 nhưng TAR@FAR=10⁻³ 0,70 < 0,76). | Seminar 2, mục 1.4; Seminar 1, mục 4.2 | **E8**: bootstrap khoảng tin cậy 95% cho EER, TAR@FAR; so sánh ở nhiều mức FAR, không chỉ EER. |
 | – | **Chi phí triển khai.** Bài báo chỉ đo trên RTX 3090, chưa phản ánh thiết bị tài nguyên hạn chế. | Seminar 1, mục 5.1 | **E9**: số tham số, bộ nhớ, độ trễ trên T4 và CPU; fp16, int8. |
 
-**Hướng cải tiến chính (I1): hiện thực *Pose-aware Decision Calibration* đã đề xuất ở
+**Hướng cải tiến chính (I2, cập nhật 29/12/2026): đối chiếu đường vân sau khi căn ảnh.** Gắn với
+hạn chế 2. Dùng tư thế JIPNet dự đoán để chồng hai mảnh, tinh chỉnh quanh vị trí đó, đo tương quan
+đường vân rồi cộng có trọng số với điểm của mạng; không huấn luyện lại. Mã ở
+`src/improvements/ridge_match.py`, giao thức và kết quả ở `configs/experiments/I2_pose_guided_ridge.yaml`.
+I2 thay I1 làm cải tiến chính vì I1 không giảm được EER.
+
+**Hướng đã thử (I1): hiện thực *Pose-aware Decision Calibration* đã đề xuất ở
 báo cáo Seminar 1 (mục 5.2).** Seminar 1 đề xuất dùng độ bất định của tư thế dự đoán để hỗ
 trợ quyết định và yêu cầu quét lại khi tư thế không đáng tin, nhưng chưa nêu cách ước lượng
 độ bất định. Sau khi đọc mã ở Seminar 2, nhóm cụ thể hóa như sau (gắn với hạn chế 1, hỗ trợ
@@ -61,9 +67,11 @@ lượng tử hóa int8 động. Cắt tỉa và chưng cất tri thức cần h
 | E7 | Cross-dataset | FVC2002 DB2_A đưa về 500 dpi, mảnh 160 cắt giữa, chia theo ngón (`src/pairs.py --fvc-raw`). | Thấp hơn E1 do không kiểm soát chồng lấn; đọc như cận dưới. | P1 |
 | E8 | Siêu tham số | Ngưỡng chọn chéo vs tối ưu vs 0,5; bootstrap CI 95% cho E1. | Ngưỡng chéo gần tối ưu; CI của TAR@FAR=10⁻³ rộng vài điểm %. | P0 |
 | E9 | Siêu tham số (hiệu quả) | Số tham số, bộ nhớ, độ trễ một cặp trên T4 và CPU; fp32 / fp16 / int8 động; EER, TAR trên bản mẫu. | ~25,7 triệu tham số như bài báo; fp16 gần như không đổi độ chính xác. | P2 |
-| I1 | Ablation | Gốc / sym_mean / sym_min / sym_mean + nhất quán tư thế / sym_mean + quét lại. | sym_mean bằng hoặc tốt hơn nhẹ; thêm tư thế giúp ở FAR thấp; quét lại giảm FRR với tỉ lệ quét lại vài %. | P1 |
+| I2 | Cải tiến chính, ablation | JIPNet + đối chiếu đường vân; bỏ tinh chỉnh; bỏ trọng số diện tích; tìm mọi vị trí thay cho tư thế. Kiểm chứng trên FVC2002 DB2_A, FVC2000 DB2_A, FVC2004 DB3_A. | Giảm EER, lợi ích lớn nhất ở cặp có tâm cách xa nhau. | P1 |
+| X1 | Mở rộng Bảng VI | Cộng có trọng số điểm JIPNet, PFVNet, A-KAZE, trọng số học chéo cơ sở dữ liệu. | EER giảm so với JIPNet. | P2 |
+| I1 | Đã thử, ablation | Gốc / sym_mean / sym_min / sym_mean + nhất quán tư thế / sym_mean + quét lại. | sym_mean bằng hoặc tốt hơn nhẹ; thêm tư thế giúp ở FAR thấp; quét lại giảm FRR với tỉ lệ quét lại vài %. | P1 |
 
-Theo Bảng 3 của báo cáo Seminar 2: **Tái lập** = E1, E2; **Ablation** = I1; **Cross-dataset** = E7;
+Theo Bảng 3 của báo cáo Seminar 2: **Tái lập** = E1, E2; **Ablation** = I2, I1; **Cross-dataset** = E7;
 **Siêu tham số** = E5, E8, E9; **Kiểm chứng hạn chế** = E3, E4, E6.
 
 Mọi số liệu trong báo cáo phải truy được về một tệp `configs/experiments/*.yaml` và một thư
@@ -81,8 +89,9 @@ Chi tiết từng cảnh, lời thoại, thời lượng: [`demo/SCRIPT.md`](../
 4. Một cặp impostor bị từ chối, và một trường hợp sai: cặp genuine ít chồng lấn bị từ chối, chọn
    từ kết quả E1 (50 s).
 5. `--swap`: đổi thứ tự hai ảnh, minh họa hạn chế 1, điểm đối xứng và độ bất định tư thế
-   của I1 (Pose-aware Decision Calibration, tiếp nối đề xuất ở Seminar 1) (40 s).
-6. Bảng kết quả E1 và ROC/DET, so với bài báo; một biểu đồ hạn chế (E4 hoặc E5) (60 s).
+   của I1 (Pose-aware Decision Calibration, đề xuất ở Seminar 1, đã thử và không giảm lỗi) (40 s).
+6. Bảng kết quả E1 và ROC/DET, so với bài báo; một biểu đồ hạn chế (E4 hoặc E5); bảng và biểu đồ
+   của cải tiến I2 (60 s).
 7. Kết luận và hướng phát triển (20 s).
 
 ## 4. Phân công và mốc thời gian
@@ -101,7 +110,7 @@ Chi tiết từng cảnh, lời thoại, thời lượng: [`demo/SCRIPT.md`](../
 | **3** (04/01 – 06/01) | E5 | Vinh |
 | | E6 | Hiếu |
 | | E7 | Khoa |
-| | I1 + ablation, chọn τ và ngưỡng quét lại chéo cơ sở dữ liệu | Quân, Vinh |
+| | I2, X1 và ablation I1 (đã xong 29/12) | Quân |
 | | E9 (nếu còn thời gian) | Kiên |
 | | Quay bản nháp video demo | Vinh |
 | **4** (07/01 – 10/01) | Viết báo cáo cuối kỳ: mỗi người viết phần thí nghiệm mình chạy | Cả nhóm |

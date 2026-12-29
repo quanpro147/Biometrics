@@ -141,7 +141,44 @@ Kiểm thử bằng ảnh tổng hợp, không cần tải dữ liệu hay trọ
 python -m pytest tests/test_run_eval.py -q
 ```
 
-### 5.2 Demo một cặp ảnh
+### 5.2 Điểm và tư thế hai chiều (E3, I1, I2)
+
+```bash
+python -m src.pairs --db DB1A DB3A
+python -m src.experiments.two_way_scores --device cuda:0   # khoảng 20 phút trên T4
+```
+
+Ghi p(A, B), p(B, A) và tư thế hai chiều của mọi cặp vào `results/E3_order_symmetry/raw/`. Mã ở `src/improvements/symmetric.py`, cấu hình I1 ở `configs/experiments/I1_symmetric_score.yaml`.
+
+### 5.3 Cải tiến chính I2: đối chiếu đường vân theo tư thế
+
+```bash
+python -m src.experiments.ridge_scores --db DB1A --images data/FVC2002_DB1A_160   # cần two_way.csv của mục 5.2
+python -m src.experiments.ridge_scores --db DB3A --images data/FVC2002_DB3A_160
+python -m src.experiments.ridge_scores --db DB1A --images data/FVC2002_DB1A_160 --full-search --every 4
+python -m src.experiments.ridge_scores --db DB3A --images data/FVC2002_DB3A_160 --full-search --every 4
+python -m src.experiments.i2_ridge --external
+```
+
+I2 dùng tư thế JIPNet dự đoán để chồng hai mảnh, tinh chỉnh quanh vị trí đó, đo tương quan đường vân rồi cộng có trọng số với điểm của mạng. Phần này chạy trên CPU, không huấn luyện mạng. Ba bộ kiểm chứng ngoài phải cắt từ ảnh FVC gốc và chấm bằng GPU trước, xem `python -m src.experiments.external_pairs --help`. Bỏ `--external` nếu chưa có. Kết quả: `results/I2_pose_guided_ridge/`. Cấu hình: `configs/experiments/I2_pose_guided_ridge.yaml`.
+
+### 5.4 Hướng đã thử I1: hiệu chỉnh quyết định theo tư thế
+
+```bash
+python -m src.experiments.i1_ablation   # cần two_way.csv của mục 5.2, dưới một phút, không cần GPU
+```
+
+Điểm đối xứng bỏ được phụ thuộc thứ tự ảnh nhưng không giảm EER; phạt điểm hoặc quét lại theo độ lệch tư thế cũng không giúp. Kết quả: `results/I1_symmetric_score/`.
+
+### 5.5 Mở rộng: kết hợp điểm
+
+```bash
+python -m src.experiments.x1_fusion   # chỉ đọc điểm đã xuất, dưới một phút, không cần GPU
+```
+
+Mở rộng Bảng VI của bài báo, không phải cải tiến mới: cộng có trọng số điểm của JIPNet, PFVNet và A-KAZE, trọng số học trên cơ sở dữ liệu này và kiểm thử trên cơ sở dữ liệu kia. Cần các tệp điểm `<tiền tố>_<bộ>.csv` trong `data/doi_chieu_2026-12-25/` (không có trên GitHub). Kết quả: `results/X1_score_fusion/metrics.json`. Cấu hình: `configs/experiments/X1_score_fusion.yaml`.
+
+### 5.6 Demo một cặp ảnh
 
 ```bash
 python demo/demo.py --db DB1A --sample --pair-id 12          # một cặp trong bản mẫu
@@ -161,7 +198,9 @@ Lệnh in xác suất, quyết định theo ngưỡng (mặc định 0,5, tạm 
 - [x] Khung demo, kịch bản video, cấu hình E1–E9, I1 và kế hoạch
 - [ ] Độ đo và biểu đồ (`src/metrics.py`, `src/plots.py`)
 - [ ] Chạy các thí nghiệm E1–E9
-- [ ] Cải tiến I1 (`src/improvements/`)
+- [x] Cải tiến chính I2: đối chiếu đường vân theo tư thế (`src/improvements/ridge_match.py`, `src/experiments/i2_ridge.py`)
+- [x] Hướng đã thử I1: hiệu chỉnh theo tư thế, kết quả âm (`src/improvements/symmetric.py`, `src/experiments/i1_ablation.py`)
+- [x] Mở rộng: kết hợp điểm nhiều phương pháp (`src/experiments/x1_fusion.py`)
 - [ ] Video demo và báo cáo cuối kỳ
 
 Hạn nộp đồ án: 15/01/2027. Mốc từng giai đoạn và người phụ trách: [`docs/plan.md`](docs/plan.md).
