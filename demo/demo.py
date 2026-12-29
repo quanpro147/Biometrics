@@ -22,7 +22,6 @@ tư thế thật tính như reverse_info trong third_party/JIPNet/data_loader.py
 
 TODO (cuối kỳ):
   * thay ngưỡng mặc định bằng ngưỡng EER chọn chéo từ results/E1_reproduce_fvc2002/;
-  * điểm đối xứng: chuyển sang dùng src/improvements/symmetric.py khi I1 xong;
   * (tùy chọn) thêm baseline PFVNet để so sánh trên cùng cặp.
 """
 
@@ -125,18 +124,11 @@ def pose_error(pred: np.ndarray, true: np.ndarray) -> dict:
 
 
 def pose_inconsistency(pose_ab: np.ndarray, pose_ba: np.ndarray) -> dict:
-    """Độ bất định tư thế của I1: H(A→B) ghép với H(B→A) lệch khỏi phép đồng nhất bao nhiêu.
+    """Độ bất định tư thế của I1 cho một cặp; định nghĩa ở src/improvements/symmetric.py."""
+    from src.improvements.symmetric import pose_gap
 
-    Tư thế theo quy ước của pose_from_info (reverse_info của tác giả): trục y hướng xuống, góc
-    ngược dấu với phép quay của độ dịch. Ghép hai chiều cho góc θ_ab + θ_ba và độ dịch
-    R(-θ_ab) t_ba + t_ab; cả hai bằng 0 nếu hai tư thế nghịch đảo nhau.
-    """
-    a_ab = np.arctan2(pose_ab[1], pose_ab[0])
-    a_ba = np.arctan2(pose_ba[1], pose_ba[0])
-    d_angle = (np.degrees(a_ab + a_ba) + 180.0) % 360.0 - 180.0
-    rot_ab = np.array([[np.cos(a_ab), np.sin(a_ab)], [-np.sin(a_ab), np.cos(a_ab)]])  # R(-θ_ab)
-    d_shift = rot_ab @ np.asarray(pose_ba[2:4]) + np.asarray(pose_ab[2:4])
-    return {"rotation_deg": float(abs(d_angle)), "translation_px": float(np.hypot(*d_shift))}
+    d_rotation, d_translation = pose_gap([pose_ab], [pose_ba])
+    return {"rotation_deg": float(d_rotation[0]), "translation_px": float(d_translation[0])}
 
 
 # ---------------------------------------------------------------- mô hình
@@ -284,8 +276,10 @@ def run(args: argparse.Namespace) -> dict:
             result["pose_error"] = pose_error(pose, source["true_pose"])
 
     if args.swap:
+        from src.improvements.symmetric import TwoWayScores, sym_mean
+
         prob_ba, pose_ba = predict(bundle.matcher, img2, img1, bundle.device)
-        sym = (prob + prob_ba) / 2.0
+        sym = float(sym_mean(TwoWayScores([prob], [prob_ba], [pose], [pose_ba]))[0])
         result["swap"] = {
             "probability_ba": prob_ba,
             "gap": abs(prob - prob_ba),

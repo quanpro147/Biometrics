@@ -2,7 +2,7 @@
 # tư thế. Đây là cách hiện thực cụ thể đề xuất "Pose-aware Decision Calibration" ở mục 5.2
 # báo cáo Seminar 1: độ bất định của tư thế được ước lượng bằng mức không nhất quán giữa
 # tư thế hai chiều H(A→B) và H(B→A)⁻¹, không cần huấn luyện lại.
-# Mã đặt trong src/improvements/symmetric.py (chưa viết).
+# Mã đặt trong src/improvements/symmetric.py.
 id: I1
 type: ablation
 status: planned
@@ -22,6 +22,7 @@ data:
 
 pose_consistency:
   # d_theta, d_t: sai lệch góc (độ) và độ dịch (pixel) giữa H(A→B) và nghịch đảo của H(B→A).
+  # d_t lấy trung bình hai chiều ghép, vì tính một chiều thì vẫn phụ thuộc thứ tự ảnh.
   tau_rotation_deg: 10       # chọn trên DB3A, kiểm thử trên DB1A và ngược lại
   tau_translation_px: 10
 
