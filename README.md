@@ -123,15 +123,19 @@ Từ **gốc kho mã**, sau khi chuẩn bị ảnh và checkpoint ở mục 4, c
 python -m src.pairs --db DB1A --sample --check-size
 python -m src.run_eval --model JIPNet --db DB1A --sample --device cpu
 
-# Hai bộ đầy đủ, một lần nạp mô hình. Dùng --device cpu nếu cần.
+# Hai bộ đầy đủ theo cấu hình thí nghiệm E1 (có thể lọc riêng một mô hình).
 python -m src.pairs --db DB1A DB3A --check-size
+python -m src.run_eval --exp configs/experiments/E1_reproduce_fvc2002.yaml --model JIPNet --device cuda:0
+python -m src.run_eval --exp configs/experiments/E1_reproduce_fvc2002.yaml --model AKAZE
+
+# Hoặc chạy trực tiếp không qua --exp (dùng --device cpu nếu cần).
 python -m src.run_eval --model JIPNet --db DB1A DB3A --device cuda:0
-python -m src.run_eval --model AKAZE --db DB1A DB3A
 ```
 
-- `--model` nhận `JIPNet`, `PFVNet`, `DeepPrint`, `DesNet`, `AFRNet` hoặc `AKAZE`. Cần trọng số theo bảng ở `docs/code_mapping.md`. AKAZE chạy CPU và không cần checkpoint. Mỗi lần đánh giá dùng một phương pháp, mỗi lượt suy luận nhận một cặp ảnh xám 160 × 160 đã cắt sẵn. CSV ảnh thô có cấu trúc riêng.
-- `--config` mặc định là `configs/default.yaml`. `--data-dir` trỏ đến thư mục chứa `pairs/` và các thư mục ảnh. Dùng cùng giá trị với `src.pairs`. `--sample` chọn hậu tố `_sample1`. Seed 7 đọc từ cấu hình, áp dụng trước khi nạp mô hình. Các phiên bản thư viện hoặc thiết bị khác nhau có thể cho sai khác.
-- Mặc định ghi vào `results/<model>/<thời điểm UTC>/raw/`. Có thể chọn thư mục mới bằng `--out-dir`. Giữ điểm theo cặp trong vùng `raw/` đã được Git bỏ qua. `scores.csv` chứa `db,pair_id,label,score`, với nhãn 1 là cùng ngón, 0 là khác ngón. `score` giữ độ chính xác gốc, điểm cao hơn ủng hộ cùng ngón. `run.json` ghi tham số, môi trường, thời gian, số cặp và SHA-256 của cấu hình và danh sách cặp.
+- `--exp` nhận tệp `configs/experiments/E*.yaml` (đọc `models`, `data.databases`, `data.sample`, `data.labels`, `input.patch_size`, `input.order`, `input.perturbation`, `output_dir`). Hiện hỗ trợ trực tiếp `E1`, `E2` (lọc `data.labels`), `E3` (`order: as_is | swapped | both`) và `E5` (`perturbation.type: center_crop_pad`, đệm viền trắng `255` để sau đảo cường độ của JIPNet thành `0.0`).
+- `--model` nhận một hoặc nhiều tên trong `JIPNet`, `PFVNet`, `DeepPrint`, `DesNet`, `AFRNet`, `AKAZE` (ghi đè `models` trong `--exp`). `--db` ghi đè `data.databases`. `--sample` / `--no-sample` ghi đè `data.sample`. Cần trọng số theo bảng ở `docs/code_mapping.md`; AKAZE chạy CPU và không cần checkpoint.
+- `--config` mặc định là `configs/default.yaml`. `--data-dir` trỏ đến thư mục chứa `pairs/` và các thư mục ảnh. Seed 7 đọc từ cấu hình (hoặc `seed` trong `--exp`), áp dụng trước khi nạp mô hình.
+- Mặc định ghi vào `results/<model>/<thời điểm UTC>/raw/`; khi có `--exp` và `output_dir` thì ghi vào `<output_dir>/raw/<model hoặc multi>_<thời điểm UTC>/`. Có thể chọn thư mục mới bằng `--out-dir`. `scores.csv` có cột `pair_id,db,model,label,score` (thêm cột `variant` khi có biến thể như `order=swapped`, `patch=128`), nhãn 1 là cùng ngón, 0 là khác ngón, `score` giữ độ chính xác gốc (điểm cao hơn ủng hộ cùng ngón). `run.json` ghi tham số, thiết bị, môi trường, thời gian, số cặp và SHA-256 của cấu hình chung, cấu hình thí nghiệm và danh sách cặp.
 - Mã dừng khi thiếu dữ liệu, nhãn lỗi, trùng mã trong cùng bộ hoặc điểm không hợp lệ. Riêng AKAZE, nếu cặp không đủ đặc trưng hoặc đối sánh để căn chỉnh thì gán điểm cố định `-1000.0` (giữ nguyên đủ tập cặp) và ghi số lượng cùng mã cặp vào `run.json`; các mô hình khác vẫn dừng khi gặp lỗi. Chỉ xuất thư mục kết quả khi đã xử lý đủ cặp.
 - Bước này xuất điểm cho phần độ đo của Khoa. Chọn ngưỡng ACC ở DB còn lại theo `data/pairs/protocol.json`, giữ riêng kết quả mẫu. Xem [đối chiếu và giao thức](docs/code_mapping.md#5-hàm-mất-mát-so-khớp-và-đánh-giá-kiên).
 
